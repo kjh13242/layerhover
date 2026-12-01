@@ -6,7 +6,10 @@
 //
 // 그리는 규칙은 lib.js 머리말과 같다: 모양 = (ink 합) − (cut 합) + (front 합), 그 위에 fade 50 %.
 // 색은 검정 하나라서 페이지에서는 CSS mask 로 원하는 색을 입힌다.
+// cut 은 먼저 SVG <mask> 로 적은 뒤, 끝에서 flatten-sprites.swift 가 경로 빼기로 미리 계산해 마스크 없는 띠로 바꾼다
+// (사파리는 그림 안의 마스크를 낮은 해상도로 그려 틈이 흐려지고, 장면마다 마스크를 다시 계산해 무겁다).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
@@ -41,3 +44,4 @@ for (const id of IDS) {
   writeFileSync(OUT + id + '.svg', svg);
   console.log(id, n, 'frames', Math.round(svg.length / 1024) + 'KB');
 }
+execFileSync('swift', [ROOT + 'tools/motion/flatten-sprites.swift', OUT], { stdio: 'inherit' });

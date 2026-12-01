@@ -136,47 +136,81 @@ struct SettingSwitch: View {
 
 /// 속도 미리보기: 작은 화면에서 커서가 끝에 닿고 → 고른 만큼 기다렸다 → 패널이 나오고 → 벗어나면 고른 만큼 뒤에 접힌다.
 /// 실제 지연(0~0.4초)은 너무 짧아 보이지 않으니 차이가 보이도록 늘려 보여 준다.
+/// 움직이는 조각(끝선·패널·커서)은 Core Animation 이 화면 주기로 움직인다(SpeedPreviewMotion, LoopMotion.swift).
+/// 예전에는 매 장면을 다시 그리느라 초당 30장으로 낮춰 두었다.
 struct SpeedPreview: View {
     let reveal: Int?
     let collapse: Int?
+    var still = false                        // 그림으로 저장할 때: 패널이 막 다 나온 장면으로 멈춘다
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { ctx in
-            Canvas { g, size in
-                let dR = [0, 0.3, 0.9][reveal ?? 1], dC = [0, 0.4, 1.1][collapse ?? 1]
-                let move = 0.5, slide = 0.2, hold = 0.9, back = 0.4, rest = 0.6
-                let total = move + dR + slide + hold + back + dC + slide + rest
-                let t = reduceMotion ? move + dR + slide : ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: total)
-                func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
-                var px = 0.62, open = 0.0
-                let t1 = move, t2 = t1 + dR, t3 = t2 + slide, t4 = t3 + hold, t5 = t4 + back, t6 = t5 + dC, t7 = t6 + slide
-                if t < t1 { px = 0.62 - 0.62 * ease(t / move) } else if t < t4 { px = 0; if t >= t3 - 0.6 * hold { px = min(0.14, (t - t3) / hold * 0.3) } }
-                else if t < t5 { px = 0.14 + 0.48 * ease((t - t4) / back) } else { px = 0.62 }
-                if t >= t2 && t < t3 { open = ease((t - t2) / slide) } else if t >= t3 && t < t6 { open = 1 } else if t >= t6 && t < t7 { open = 1 - ease((t - t6) / slide) }
-                // 캔버스의 프레임
-                g.fill(Path(roundedRect: CGRect(x: size.width * 0.36, y: size.height * 0.24, width: size.width * 0.34, height: size.height * 0.52), cornerRadius: 3),
-                       with: .color(.primary.opacity(0.1)))
-                // 끝에 닿은 순간 왼쪽 끝이 빛난다
-                if px < 0.01 && open < 1 { g.fill(Path(CGRect(x: 0, y: 6, width: 2, height: size.height - 12)), with: .color(LH.accent.opacity(0.7))) }
-                // 레이어 패널
-                let w = size.width * 0.28
-                let panel = CGRect(x: -w + w * open + 4, y: 4, width: w, height: size.height - 8)
-                if open > 0 {
-                    g.fill(Path(roundedRect: panel, cornerRadius: 5), with: .color(.primary.opacity(0.16)))
-                    for i in 0..<4 {
-                        g.fill(Path(roundedRect: CGRect(x: panel.minX + 6, y: panel.minY + 8 + CGFloat(i) * 9, width: panel.width * (i == 1 ? 0.5 : 0.7), height: 3), cornerRadius: 1.5),
-                               with: .color(.primary.opacity(0.28)))
-                    }
-                }
-                // 커서
-                let cx = max(3, px * size.width + 3), cy = size.height * 0.5
-                var arrow = Path()
-                arrow.move(to: CGPoint(x: cx, y: cy)); arrow.addLine(to: CGPoint(x: cx, y: cy + 11)); arrow.addLine(to: CGPoint(x: cx + 3, y: cy + 8))
-                arrow.addLine(to: CGPoint(x: cx + 8, y: cy + 8)); arrow.closeSubpath()
-                g.fill(arrow, with: .color(.primary))
-                g.stroke(arrow, with: .color(Color(nsColor: .windowBackgroundColor)), lineWidth: 0.8)
-            }
+
+    /// 한 바퀴의 짜임(초): 다가가기 → 기다림(꺼낼 때) → 나옴 → 머묾 → 벗어남 → 기다림(넣을 때) → 접힘 → 쉼
+    struct Timing: Equatable {
+        let reveal: Double, collapse: Double
+        static let move = 0.5, slide = 0.2, hold = 0.9, back = 0.4, rest = 0.6
+        init(reveal: Int?, collapse: Int?) {
+            self.reveal = [0, 0.3, 0.9][reveal ?? 1]
+            self.collapse = [0, 0.4, 1.1][collapse ?? 1]
         }
+        var total: Double { Self.move + reveal + Self.slide + Self.hold + Self.back + collapse + Self.slide + Self.rest }
+        /// 패널이 막 다 나온 때 (동작 줄이기·그림 저장에서 보여 주는 장면)
+        var opened: Double { Self.move + reveal + Self.slide }
+    }
+
+    /// t초일 때 커서의 가로 자리(폭에 대한 비율)와 패널이 나온 정도(0~1). 정지 화면과 Core Animation 이 같은 값을 쓴다.
+    static func pose(_ t: Double, _ m: Timing) -> (px: Double, open: Double) {
+        func ease(_ x: Double) -> Double { let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
+        let move = Timing.move, slide = Timing.slide, hold = Timing.hold, back = Timing.back
+        var px = 0.62, open = 0.0
+        let t1 = move, t2 = t1 + m.reveal, t3 = t2 + slide, t4 = t3 + hold, t5 = t4 + back, t6 = t5 + m.collapse, t7 = t6 + slide
+        if t < t1 { px = 0.62 - 0.62 * ease(t / move) } else if t < t4 { px = 0; if t >= t3 - 0.6 * hold { px = min(0.14, (t - t3) / hold * 0.3) } }
+        else if t < t5 { px = 0.14 + 0.48 * ease((t - t4) / back) } else { px = 0.62 }
+        if t >= t2 && t < t3 { open = ease((t - t2) / slide) } else if t >= t3 && t < t6 { open = 1 } else if t >= t6 && t < t7 { open = 1 - ease((t - t6) / slide) }
+        return (px, open)
+    }
+
+    // 조각들의 자리 (위-왼쪽 원점)
+    static func glowRect(_ s: CGSize) -> CGRect { CGRect(x: 0, y: 6, width: 2, height: s.height - 12) }
+    static func panelRect(_ s: CGSize, open: Double) -> CGRect {
+        let w = s.width * 0.28
+        return CGRect(x: -w + w * open + 4, y: 4, width: w, height: s.height - 8)
+    }
+    static func rowRect(_ i: Int, in panel: CGRect) -> CGRect {
+        CGRect(x: panel.minX + 6, y: panel.minY + 8 + CGFloat(i) * 9, width: panel.width * (i == 1 ? 0.5 : 0.7), height: 3)
+    }
+    static func cursorOrigin(_ s: CGSize, px: Double) -> CGPoint { CGPoint(x: max(3, px * s.width + 3), y: s.height * 0.5) }
+    static func arrow(at o: CGPoint) -> Path {
+        var p = Path()
+        p.move(to: o); p.addLine(to: CGPoint(x: o.x, y: o.y + 11)); p.addLine(to: CGPoint(x: o.x + 3, y: o.y + 8))
+        p.addLine(to: CGPoint(x: o.x + 8, y: o.y + 8)); p.closeSubpath()
+        return p
+    }
+
+    var body: some View {
+        let m = Timing(reveal: reveal, collapse: collapse)
+        let stillAt = DemoClock.still ?? (still || reduceMotion ? m.opened : nil)
+        Canvas { g, size in
+            // 캔버스의 프레임
+            g.fill(Path(roundedRect: CGRect(x: size.width * 0.36, y: size.height * 0.24, width: size.width * 0.34, height: size.height * 0.52), cornerRadius: 3),
+                   with: .color(.primary.opacity(0.1)))
+            guard let t = stillAt else { return }          // 움직일 때는 위에 얹은 SpeedPreviewMotion 이 그린다
+            let (px, open) = Self.pose(t, m)
+            // 끝에 닿은 순간 왼쪽 끝이 빛난다
+            if px < 0.01 && open < 1 { g.fill(Path(Self.glowRect(size)), with: .color(LH.accent.opacity(0.7))) }
+            // 레이어 패널
+            let panel = Self.panelRect(size, open: open)
+            if open > 0 {
+                g.fill(Path(roundedRect: panel, cornerRadius: 5), with: .color(.primary.opacity(0.16)))
+                for i in 0..<4 {
+                    g.fill(Path(roundedRect: Self.rowRect(i, in: panel), cornerRadius: 1.5), with: .color(.primary.opacity(0.28)))
+                }
+            }
+            // 커서
+            let arrow = Self.arrow(at: Self.cursorOrigin(size, px: px))
+            g.fill(arrow, with: .color(.primary))
+            g.stroke(arrow, with: .color(Color(nsColor: .windowBackgroundColor)), lineWidth: 0.8)
+        }
+        .overlay { if stillAt == nil { SpeedPreviewMotion(timing: m) } }
         .frame(height: 72)
         .background(GlassFill(radius: 8, lift: 0.6))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -444,7 +478,7 @@ struct SettingsView: View {
             SettingsCard(title: L("속도", "Speed"),
                          footnote: L("느긋하게 두면 마우스가 화면 끝을 스치기만 할 때는 패널이 나오지 않아요.",
                                      "Relaxed keeps panels shut when the pointer only brushes past the edge.")) {
-                SpeedPreview(reveal: model.reveal, collapse: model.collapse).padding(.vertical, 12)
+                SpeedPreview(reveal: model.reveal, collapse: model.collapse, still: rendering).padding(.vertical, 12)
                 CardDivider()
                 SettingRow(title: L("꺼낼 때", "Reveal"),
                            note: [L("화면 끝에 닿자마자 꺼내요", "Opens the moment the pointer touches the edge"),

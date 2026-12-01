@@ -1011,30 +1011,59 @@ struct MenuPanelView: View {
 
 /// 이 앱이 하는 일을 한 장면으로 보여 주는 그림: 어두운 Figma 화면에서 포인터가 왼쪽 끝에 닿으면 레이어 패널이 나온다.
 /// phase 0~1 이 한 바퀴. 멈춘 그림이 필요하면 phase 를 정해 준다.
+/// 움직이는 조각(레이어 패널·끝선·포인터)은 Core Animation 이 화면 주기로 움직인다(EdgeDemoMotion, LoopMotion.swift).
+/// 예전에는 매 장면을 다시 그리느라 초당 20장으로 낮춰 두었다.
 struct EdgeDemo: View {
     var fixedPhase: Double? = nil
-    private let period = 4.2
+    static let period = 4.2
 
     var body: some View {
         if let fixedPhase { scene(fixedPhase) }
+        else if let s = DemoClock.still { scene(s / Self.period) }                              // 화면 확인 모드: 정지 화면
         else if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { scene(0.5) }     // 동작 줄이기: 패널이 나온 장면으로 멈춘다
-        else {
-            // 초당 20번이면 느린 움직임에 끊김이 없고, 창이 떠 있는 동안의 CPU가 30번일 때보다 3분의 1 줄어든다
-            TimelineView(.animation(minimumInterval: 1.0 / 20)) { ctx in
-                scene(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period)
-            }
-        }
+        else { scene(nil) }
     }
 
-    private func ease(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
+    private static func ease(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
 
-    private func scene(_ t: Double) -> some View {
-        // 0~0.25 포인터가 끝으로 간다 · 0.25~0.4 패널이 나온다 · 0.4~0.65 머문다 · 0.65~0.8 포인터가 나간다 · 0.8~0.92 패널이 접힌다
+    /// 한 바퀴(t 0~1) 안에서 움직이는 조각들의 자리. 정지 화면과 Core Animation 이 같은 값을 쓴다.
+    /// 0~0.25 포인터가 끝으로 간다 · 0.25~0.4 패널이 나온다 · 0.4~0.65 머문다 · 0.65~0.8 포인터가 나간다 · 0.8~0.92 패널이 접힌다
+    struct Pose { var panelX: CGFloat; var glow: Double; var pointer: CGPoint }
+    static func pose(_ t: Double) -> Pose {
         let toEdge = ease(t / 0.25), away = ease((t - 0.62) / 0.18)
         let open = ease((t - 0.22) / 0.16) * (1 - ease((t - 0.8) / 0.12))
-        let pointerX = 150 - 142 * toEdge + 150 * away
-        let pointerY = 70 + 14 * toEdge - 20 * away
-        return ZStack(alignment: .topLeading) {
+        return Pose(panelX: 8 - 130 * (1 - open), glow: toEdge * (1 - away) * 0.9,
+                    pointer: CGPoint(x: 150 - 142 * toEdge + 150 * away, y: 70 + 14 * toEdge - 20 * away))
+    }
+
+    /// 왼쪽 끝에서 나오는 레이어 패널 (자리는 pose 가 정한다)
+    static var layersPanel: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(0..<5, id: \.self) { i in
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.white.opacity(i == 1 ? 0.95 : 0.4)).frame(width: 6, height: 6)
+                    Capsule().fill(Color.white.opacity(i == 1 ? 0.95 : 0.4)).frame(width: [58, 44, 66, 38, 52][i], height: 5)
+                }
+                .padding(.horizontal, 6).frame(width: 96, height: 15, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 4).fill(i == 1 ? LH.accent.opacity(0.9) : .clear))
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.2)))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.08)))
+    }
+
+    /// 포인터 (자리는 pose 가 정한다)
+    static var pointer: some View {
+        PointerShape().fill(Color.black)
+            .overlay(PointerShape().stroke(Color.white, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round)))
+            .frame(width: 13, height: 20)
+            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+    }
+
+    /// t 를 주면 그 순간을 SwiftUI 로 그린다. 없으면 움직이는 조각은 Core Animation 이 그린다.
+    private func scene(_ t: Double?) -> some View {
+        ZStack(alignment: .topLeading) {
             LinearGradient(colors: [Color(white: 0.17), Color(white: 0.1)], startPoint: .top, endPoint: .bottom)
             // 캔버스 위 프레임과 선택 상자
             RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.96)).frame(width: 118, height: 84).offset(x: 196, y: 30)
@@ -1045,29 +1074,17 @@ struct EdgeDemo: View {
             Capsule().fill(Color(white: 0.2)).frame(width: 120, height: 20).offset(x: 190, y: 128)
             Circle().fill(LH.accent).frame(width: 12, height: 12).offset(x: 196, y: 132)
             RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.2)).frame(width: 64, height: 132).offset(x: 356, y: 12)
-            // 왼쪽 끝에서 나오는 레이어 패널
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(0..<5, id: \.self) { i in
-                    HStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 1.5).fill(Color.white.opacity(i == 1 ? 0.95 : 0.4)).frame(width: 6, height: 6)
-                        Capsule().fill(Color.white.opacity(i == 1 ? 0.95 : 0.4)).frame(width: [58, 44, 66, 38, 52][i], height: 5)
-                    }
-                    .padding(.horizontal, 6).frame(width: 96, height: 15, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(i == 1 ? LH.accent.opacity(0.9) : .clear))
-                }
+            if let t {
+                let p = Self.pose(t)
+                // 왼쪽 끝에서 나오는 레이어 패널
+                Self.layersPanel.offset(x: p.panelX, y: 12)
+                // 닿는 순간 끝선이 빛난다
+                Rectangle().fill(LH.accent).frame(width: 2, height: 156).opacity(p.glow)
+                // 포인터
+                Self.pointer.offset(x: p.pointer.x, y: p.pointer.y)
+            } else {
+                EdgeDemoMotion().frame(width: 432, height: 156)
             }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.2)))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.08)))
-            .offset(x: 8 - 130 * (1 - open), y: 12)
-            // 닿는 순간 끝선이 빛난다
-            Rectangle().fill(LH.accent).frame(width: 2, height: 156).opacity(toEdge * (1 - away) * 0.9)
-            // 포인터
-            PointerShape().fill(Color.black)
-                .overlay(PointerShape().stroke(Color.white, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round)))
-                .frame(width: 13, height: 20)
-                .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
-                .offset(x: pointerX, y: pointerY)
         }
         .frame(width: 432, height: 156)
         .clipShape(RoundedRectangle(cornerRadius: 12))

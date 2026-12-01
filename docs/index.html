@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* 휴대폰·태블릿(데스크톱 모드 iPad 포함): 그리기 전에 표시해 두면 받기 단추가 잠깐 보였다 바뀌지 않는다 */
+if(/iPhone|iPad|iPod|Android/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform))document.documentElement.classList.add('handheld')</script>
 <title>Layerhover — Figma 패널이 마우스를 대면 나와요</title>
 <meta name="description" content="Figma 패널은 자동으로 접히고, 화면 끝에 마우스를 대면 다시 나와요. 캔버스를 넓게 쓰는 무료 macOS 앱. 페이지 이동과 작업 시간 기록도 들어 있어요. 비공식.">
 <meta property="og:title" content="Layerhover — Figma 패널이 마우스를 대면 나와요">
@@ -194,8 +196,16 @@ img{display:block;max-width:100%}
 .ctl .btns button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);background:var(--bg);transition:background .2s,color .2s}
 .ctl .btns button:hover{color:var(--ink);background:var(--line-2)}
 .ctl .pp{position:relative}
-.ctl .pp svg.prog{position:absolute;inset:0;width:40px;height:40px;transform:rotate(-90deg)}
-.ctl .pp svg.prog circle{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:119.4;stroke-dashoffset:119.4}
+/* 진행 고리 (지름 40px, 굵기 2px). 고리를 좌우 두 칸으로 나누고, 칸마다 반대쪽 반만 보이는 고리 조각을 돌려 넣는다:
+   앞 절반(0~50%)은 오른쪽 칸에, 뒤 절반은 왼쪽 칸에 차오른다. transform 만 움직여서 GPU 에서 돈다.
+   (예전에는 SVG 선의 stroke-dashoffset 을 움직였는데, 그건 브라우저가 초당 60번 스타일을 다시 계산하고 다시 그려야 했다) */
+.ctl .pp .prog{position:absolute;inset:0;pointer-events:none}
+.ctl .pp .prog i{position:absolute;top:0;bottom:0;width:50%;overflow:hidden}
+.ctl .pp .prog .pr{left:50%}
+.ctl .pp .prog .pl{left:0}
+.ctl .pp .prog b{position:absolute;top:0;width:200%;height:100%;box-sizing:border-box;border:2px solid var(--accent);border-radius:50%}
+.ctl .pp .prog .pr b{left:-100%;clip-path:inset(0 50% 0 0)}
+.ctl .pp .prog .pl b{left:0;clip-path:inset(0 0 0 50%)}
 .dashes{display:flex;gap:4px}
 .dashes i{width:24px;height:2px;border-radius:2px;background:var(--line);cursor:pointer;transition:background .3s,width .3s}
 .dashes i.on{width:40px;background:var(--accent)}
@@ -299,6 +309,7 @@ img{display:block;max-width:100%}
 .tr .pz{height:10px;border-radius:5px;background:#DDF3EA;width:80%}
 .d-set{flex-direction:column;padding:5% 7%;gap:2%}
 .d-set .t{font-size:clamp(9px,1.5vw,17px);font-weight:600;margin-bottom:2%}
+.d-set .srow{gap:8px;height:34px}   /* 줄 높이 34 (예전 모습 그대로: 패널 세부 화면 규칙이 여기에도 걸려 있던 값) */
 .srow{display:flex;align-items:center;justify-content:space-between;padding:2.6% 0;border-bottom:1px solid #EEF0F2}
 .srow b{height:5px;width:36%;background:#D6D8DD;border-radius:3px}
 .tg{width:clamp(14px,2.4vw,26px);aspect-ratio:1.8;border-radius:20px;background:#D6D8DD;position:relative}
@@ -364,11 +375,13 @@ img{display:block;max-width:100%}
   font:600 13px/16px var(--ui);color:#1C1C1E;pointer-events:none;transform:translateY(-50%);transition:opacity .25s;animation:etipNudge 2.4s var(--ease) infinite}
 @keyframes etipNudge{0%,15%,100%{transform:translateY(-50%)}45%,72%{transform:translate(-4px,-50%)}}
 .etip .eg{position:relative;width:24px;height:16px;flex:none}
-.etip .eg i{position:absolute;left:0;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(0,0,0,.2);animation:egbar 2.4s infinite}
+.etip .eg i{position:absolute;left:0;top:1px;width:2px;height:14px;border-radius:1px;background:rgba(0,0,0,.2)}
+/* 끝선이 켜지는 것은 빛나는 선을 겹쳐 두고 투명도만 바꾼다 (색·그림자를 매 장면 다시 그리지 않게) */
+.etip .eg i::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--accent);box-shadow:0 0 8px 1px rgba(29,77,255,.85);opacity:0;animation:egbar 2.4s infinite}
 .etip .eg svg{position:absolute;left:12px;top:2px;width:10px;height:12px;animation:egcur 2.4s var(--ease) infinite}
 @keyframes egcur{0%,15%{transform:translateX(0)}45%,72%{transform:translateX(-9px)}100%{transform:translateX(0)}}
-@keyframes egbar{0%,42%,100%{background:rgba(0,0,0,.2);box-shadow:none}50%,72%{background:var(--accent);box-shadow:0 0 8px 1px rgba(29,77,255,.85)}}
-@media (prefers-reduced-motion:reduce){.etip,.etip .eg i,.etip .eg svg{animation:none}}
+@keyframes egbar{0%,42%,100%{opacity:0}50%,72%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.etip,.etip .eg i::after,.etip .eg svg{animation:none}}
 .fig.l-open .etip,.fig:not(.m-edge) .etip{opacity:0}
 .fig.m-edge .edge.l{opacity:.35}
 .fig.m-edge .edge.l.near{opacity:.6}
@@ -376,74 +389,93 @@ img{display:block;max-width:100%}
 .edge.hit{opacity:1;box-shadow:0 0 18px 4px rgba(29,77,255,.65)}
 
 /* page chip (Layerhover) */
-.chip{position:absolute;left:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 12px;border-radius:10px;background:#3A3A3A;border:1px solid #4A4A4A;box-shadow:0 8px 20px rgba(0,0,0,.4);font-size:12px;font-weight:500;transition:transform .35s var(--ease),opacity .25s}
+/* 실제 앱(ChipView): Figma 도구 막대와 같은 판 — #2C2C2C, 모서리 13, 안쪽 빛 한 줄, 옅은 그림자. 글자는 Figma 본문 글꼴 Inter 11, 화살표 칸 24, 마우스를 올리면 #383838.
+   이 데모의 Figma 화면은 실제보다 조금 작게 그려서(도구 막대 40) 버튼도 같은 줄·같은 높이 40 으로 둔다 */
+.chip{position:absolute;left:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:1px;height:40px;padding:4px 4px 4px 10px;border-radius:12px;background:#2C2C2C;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.24),inset 0 .5px 0 rgba(255,255,255,.07),0 1.5px 2px rgba(0,0,0,.3),0 3px 6px rgba(0,0,0,.27);
+  font:450 11.5px/16px var(--ui);letter-spacing:.055px;color:#fff;transition:transform .35s var(--ease),opacity .25s}
+.chip>svg{margin-right:5px}
 /* 실제 앱처럼: 레이어 패널이 나오면 페이지 버튼은 비켜 사라지고, 패널이 접히면 다시 나온다 (옆으로 밀리지 않는다) */
 .chip{transition:opacity .2s,transform .25s var(--ease)}
 .fig.l-open .chip{opacity:0;transform:translateY(4px);pointer-events:none}
-.chip .nm{cursor:pointer;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+.chip .nm{cursor:pointer;max-width:170px;margin-right:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 .chip .nm.bump{animation:bump .35s var(--ease)}
 @keyframes bump{from{transform:translateY(6px);opacity:0}}
-.chip button{width:22px;height:24px;display:grid;place-items:center;border-radius:5px;color:#E6E6E6}
-.chip button:hover,.chip button.ghov{background:#505050}
-.chip button:disabled{opacity:.35;cursor:default;background:none}
+.chip button{width:24px;height:32px;display:grid;place-items:center;border-radius:5px;color:#fff}
+.chip button:hover,.chip button.ghov{background:#383838}
+.chip button:disabled{color:rgba(255,255,255,.4);cursor:default;background:none}
 
 /* palette */
-.pal{position:absolute;left:50%;top:15%;width:min(430px,88%);transform:translate(-50%,-6px) scale(.98);opacity:0;pointer-events:none;z-index:7;background:#2C2C2C;border:1px solid #444;border-radius:13px;box-shadow:0 30px 80px rgba(0,0,0,.6);transition:opacity .18s,transform .25s var(--ease);font-family:var(--ui)}
+/* 실제 앱(PaletteView): 460×420, #2C2C2C, 모서리 13, 안쪽 빛 한 줄과 그림자 두 겹(메뉴 높이). 머리 44 (Inter 13), 묶음 이름 Inter 11 중간 굵기 70%, 줄 32 (Inter 11),
+   고른 줄 #383838 모서리 5, 구분선 #444, 아래 줄 32. 데모 화면이 작으면 높이를 줄인다 */
+.pal{position:absolute;left:50%;top:12%;width:min(460px,88%);height:min(420px,82%);display:flex;flex-direction:column;transform:translate(-50%,-6px) scale(.98);opacity:0;pointer-events:none;z-index:7;
+  background:#2C2C2C;border-radius:13px;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.28),inset 0 .5px 0 rgba(255,255,255,.07),0 2px 5px rgba(0,0,0,.35),0 10px 16px rgba(0,0,0,.35);
+  transition:opacity .18s,transform .25s var(--ease);font:450 11px/16px var(--ui);letter-spacing:.055px;color:#fff}
 .pal.open{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-.pal-s{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #3E3E3E}
-.pal-s input{flex:1;min-width:0;background:none;border:0;outline:0;color:#F3F3F3;font:500 15px var(--ui)}
-.pal-s input::placeholder{color:#8A8A8A}
+.pal-s{flex:none;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-bottom:1px solid #444}
+.pal-s>svg{width:13px;height:13px;color:rgba(255,255,255,.7)}
+.pal-s input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:400 13px var(--ui);letter-spacing:0}
+.pal-s input::placeholder{color:rgba(255,255,255,.57)}
 .pal-s{position:relative}.caret{position:absolute;top:50%;margin-top:-9px;width:1.5px;height:18px;background:var(--f-blue);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
-.pal-l{padding:6px;max-height:300px;overflow:hidden}
-.pal-g{padding:7px 10px 4px;color:#8A8A8A;font-size:11.5px}
-.pal-r{display:flex;align-items:center;gap:10px;height:31px;padding:0 10px;border-radius:7px;font-size:13px;color:#EDEDED;cursor:pointer}
-.pal-r.ind{padding-left:28px}
-.pal-r.on{background:#3B3B3B}
-.pal-r svg{color:#9A9A9A;flex:none}
+.pal-l{flex:1;min-height:0;padding:0 8px 8px;overflow:hidden}
+.pal-g{padding:12px 8px 4px;color:rgba(255,255,255,.7);font-weight:500}.pal-g:first-child{padding-top:8px}
+.pal-r{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:5px;color:#fff;cursor:pointer}
+.pal-r.ind{padding-left:26px}
+.pal-r.on{background:#383838}
+.pal-r svg{color:rgba(255,255,255,.7);flex:none;width:16px}
 .pal-r mark{background:none;color:#fff;font-weight:650;text-decoration:underline;text-decoration-color:var(--f-blue);text-underline-offset:3px}
-.pal-f{display:flex;justify-content:space-between;padding:9px 16px;border-top:1px solid #3E3E3E;color:#8A8A8A;font-size:11.5px}
+.pal-f{flex:none;display:flex;justify-content:space-between;align-items:center;height:32px;padding:0 16px;border-top:1px solid #444;color:rgba(255,255,255,.7);white-space:pre}
 .keys{position:absolute;left:50%;bottom:64px;transform:translate(-50%,10px);display:flex;gap:6px;z-index:8;opacity:0;transition:opacity .2s,transform .3s var(--ease);pointer-events:none}
 .keys.show{opacity:1;transform:translate(-50%,0)}
 .keys kbd{min-width:40px;height:40px;padding:0 10px;display:grid;place-items:center;border-radius:9px;background:rgba(250,250,250,.96);color:#111;font:600 17px var(--ui);box-shadow:0 2px 0 #B8BBC2,0 10px 24px rgba(0,0,0,.45)}
 
-/* menubar dropdown (light, real panel replica) */
-.dd{position:absolute;top:40px;right:120px;width:292px;z-index:9;font:400 12.5px/1.3 var(--mac);color:#1C1C1E;
+/* 메뉴 막대 패널 — 실제 앱 그대로 (macOS 26 이상, 어두운 테마: Figma 가 어두운 테마면 시스템도 어둡다).
+   실제 패널을 이 데모 화면 위에 띄워 찍은 것과 나란히 놓고 맞췄다: 칸은 바탕 없이 하나씩 뜬 어두운 투명 유리(뒤가 흐릿하게 비친다),
+   글자는 흰색 92%·75%, 켜진 동그라미는 흰 바탕에 파란 기호, 꺼진 동그라미는 흰색 30% */
+.dd{position:absolute;top:40px;right:120px;width:292px;z-index:9;font:400 12.5px/1.3 var(--mac);color:rgba(255,255,255,.92);
+  --g1:rgba(255,255,255,.92);--g2:rgba(255,255,255,.75);--g3:rgba(255,255,255,.45);--g-hair:rgba(255,255,255,.1);--g-acc:#0D99FF;
   opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top center;transition:opacity .2s,transform .3s var(--ease);pointer-events:none}
 .dd.open{opacity:1;transform:none;pointer-events:auto}
 /* The app's panel has no outer box: each tile is its own piece of glass floating over the desktop (Control Center units: 64 tile, 12 gap, 292 wide) */
-.dd .gl,.sheet{background:rgba(250,250,252,.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 0 0 .5px rgba(0,0,0,.1),0 6px 16px -8px rgba(0,0,0,.24);transition:background .15s}
-.dd .gl:hover,.dd .gl.ghov{background:rgba(255,255,255,.95)}
+/* 실제 유리 칸을 같은 바탕 위에서 찍어 잰 값: 어두운 바탕(30) 위에서 41, 흰 바탕 위에서 168 → 한 겹 색 rgba(54,54,56,.43) */
+.dd .gl,.sheet,.bigrow .gl{background:var(--g-film,rgba(54,54,56,.43));-webkit-backdrop-filter:blur(8px) saturate(1.8);backdrop-filter:blur(8px) saturate(1.8);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.5),0 0 20px 2px rgba(0,0,0,.16),0 14px 26px -16px rgba(0,0,0,.6);transition:background .15s}
+/* 유리 가장자리에 맺히는 빛: 왼쪽 위와 오른쪽 아래가 밝다 (테두리 한 줄만 남기고 안쪽은 비운다) */
+.dd .gl::after,.sheet::after,.bigrow .gl::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:2;
+  background:linear-gradient(140deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 24%,rgba(255,255,255,.03) 62%,rgba(255,255,255,.2));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.dd .gl:hover,.dd .gl.ghov{--g-film:rgba(96,96,100,.46)}
 .ring path{fill:none;stroke-width:2;stroke-linecap:round}
 .ring .trk{stroke:rgba(0,0,0,.07)}
 .ring .day{stroke:rgba(0,0,0,.4);stroke-dasharray:44 100}
 .cc-top{display:grid;grid-template-columns:140px 140px;gap:12px}
 .cc-col{display:grid;gap:12px}
 .cc-row{display:grid;grid-template-columns:140px 140px;gap:12px;margin-top:12px}
-.dd .gl.big{position:relative;height:140px;border-radius:30px;padding:14px 14px 18px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;color:#1C1C1E}
-.dd .gl.ccp{position:relative;width:100%;height:64px;border-radius:32px;display:flex;align-items:center;gap:7px;padding:0 14px;text-align:left;color:#1C1C1E}
+.dd .gl.big,.bigrow .gl.big{position:relative;height:140px;border-radius:30px;padding:14px 14px 18px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;color:var(--g1)}
+.dd .gl.ccp{position:relative;width:100%;height:64px;border-radius:32px;display:flex;align-items:center;gap:7px;padding:0 14px;text-align:left;color:var(--g1)}
 /* 제어 센터 규칙: 동그라미 = 켜고 끄기 (채워지면 켜짐), 이름 쪽 = 자세히. 칸 전체는 자세히 단추, 그 위 같은 자리에 동그라미 단추 */
 .cc-split{position:relative;display:grid}
 .cc-disc{position:absolute;left:14px;top:14px;width:36px;height:36px;border-radius:50%}
 .cc-split:has(.cc-disc:hover) .disc{filter:brightness(1.06)}.cc-split:has(.cc-disc:active) .disc{transform:scale(.92)}
-.dd .ccp .chev{position:absolute;right:14.85px;top:50%;width:5.5px;height:10.5px;margin-top:-5.25px;opacity:0;transition:opacity .12s;background:rgba(28,28,30,.46);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5.5 10.5'%3E%3Cpath d='M1 1L4.5 5.25L1 9.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5.5 10.5'%3E%3Cpath d='M1 1L4.5 5.25L1 9.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.dd .ccp .chev{position:absolute;right:14.85px;top:50%;width:5.5px;height:10.5px;margin-top:-5.25px;opacity:0;transition:opacity .12s;background:rgba(255,255,255,.46);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5.5 10.5'%3E%3Cpath d='M1 1L4.5 5.25L1 9.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5.5 10.5'%3E%3Cpath d='M1 1L4.5 5.25L1 9.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
 .dd .ccp:hover .chev,.dd .ccp.ghov .chev,.cc-split:hover .chev{opacity:1}
 .dd .ccp:hover .tx,.dd .ccp.ghov .tx,.cc-split:hover .tx{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32.5px),transparent calc(100% - 13.5px));mask-image:linear-gradient(to right,#000 calc(100% - 32.5px),transparent calc(100% - 13.5px))}
-.disc{flex:none;position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.12);color:#1C1C1E;font-style:normal;transition:background .2s,color .2s}
-.cc .disc>svg:not(.fr){width:18px;height:18px}
-.tx{flex:1;min-width:0}.tx b{display:block;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1.5px;font-size:12px;line-height:1.25;color:rgba(28,28,30,.7);word-break:keep-all;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;font-variant-numeric:tabular-nums}
+.disc{flex:none;position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.3);color:#fff;font-style:normal;transition:background .2s,color .2s}
+.cc .disc>svg:not(.fr){width:20px;height:20px}
+.tx{flex:1;min-width:0}.tx b{display:block;font-size:12px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:1.5px;font-size:12px;line-height:1.25;color:var(--g2);word-break:keep-all;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;font-variant-numeric:tabular-nums}
 .big .bt-head,.big .bt-foot{position:relative;display:block;width:100%}
-.big .bt-row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:500;color:rgba(28,28,30,.7)}.big .bt-row span,.big .bt-foot small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.big .bt-n{display:block;margin-top:2px;font:700 30px/1.15 ui-rounded,"SF Pro Rounded",var(--mac);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:#1C1C1E}
+.big .bt-row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:500;color:var(--g2)}.big .bt-row span,.big .bt-foot small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.big .bt-n{display:block;margin-top:2px;font:700 30px/1.15 ui-rounded,"SF Pro Rounded",var(--mac);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--g1)}
 /* 적정 근무시간(하루 8시간) 막대: 칸 바탕이 아래에서부터 차오른다. 8시간을 넘기면 주황 (앱의 dayBar와 같다) */
 .big .bt-lvl{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
-.big .bt-lvl i{position:absolute;left:0;right:0;bottom:0;background:rgba(13,153,255,.2);transition:height .6s var(--ease)}
+.big .bt-lvl i{position:absolute;left:0;right:0;bottom:0;background:rgba(13,153,255,.3);transition:height .6s var(--ease)}
 .big .bt-n small{font-size:17px;font-weight:600;letter-spacing:0}
-.big .bt-foot small{display:block;font-size:12.5px;color:rgba(28,28,30,.7)}
+.big .bt-foot small{display:block;font-size:12.5px;color:var(--g2)}
 .dd.logoff .big .bt-n,.dd.logoff .big .bt-lvl{opacity:.4}
-.dd:not(.resting) #restOpen .disc,.dd:not(.logoff) [data-act=log] .disc,.dd:not(.iconoff) #ccIcon .disc{background:#0D99FF;color:#fff}
-.dd:not(.iconoff) #ccIcon .mk.v{color:#fff}
+.dd:not(.resting) #restOpen .disc,.dd:not(.logoff) [data-act=log] .disc,.dd:not(.iconoff) #ccIcon .disc{background:#fff;color:var(--g-acc)}
+.dd .mk.v{color:#fff}
+.dd:not(.iconoff) #ccIcon .mk.v{color:var(--g-acc)}
 /* 꺼진 칸의 기호: 왼쪽 위에서 오른쪽 아래로 사선 (macOS의 slash 기호와 같다). 사선 양옆은 기호를 비운다 */
 .dd .disc .gm{display:grid;place-items:center}
 .dd.resting #restOpen .gm{-webkit-mask:linear-gradient(39deg,#000 calc(50% - 2.3px),transparent 0 calc(50% + 2.3px),#000 0);mask:linear-gradient(39deg,#000 calc(50% - 2.3px),transparent 0 calc(50% + 2.3px),#000 0)}
@@ -456,85 +488,55 @@ img{display:block;max-width:100%}
 /* 메뉴 막대 아이콘을 숨기면 그림만 숨는다 (데모에서는 자리를 눌러 패널을 다시 열 수 있게 둔다) */
 .mb .lh.markoff>*{visibility:hidden}
 .cc-foot{display:flex;justify-content:center;margin-top:12px}
-.dd .gl.sm{height:28px;border-radius:14px;padding:0 16px;font-size:12px;font-weight:500;color:rgba(28,28,30,.7)}
+.dd .gl.sm{position:relative;height:28px;border-radius:14px;padding:0 16px;font-size:12px;font-weight:500;color:var(--g2)}
 /* the icon sheet: one sheet of glass that grows out of the status tile (307 wide, radius 26), like Control Center's detail views */
 /* 세부 화면은 첫 화면 위 왼쪽 위에 겹쳐 놓고, 누른 칸 자리에서부터 커진다 (script 의 setDetail) */
-.sheet{display:none;position:absolute;left:0;top:0;width:307px;border-radius:26px;padding:10px 14px 12px}
+.sheet{display:none;position:absolute;left:0;top:0;width:307px;border-radius:26px;padding:12px 14px 10px}
+#ccReveal{padding-bottom:8px}
 .dd.detail #ccSheet,.dd.rdetail #ccReveal{display:block}
 .dd.dopen .cc{visibility:hidden}
 .sheet .shead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.srow{display:flex;align-items:center;justify-content:space-between;gap:8px;height:34px;font-size:13px;color:#1C1C1E}
-.srow>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sseg{display:flex;gap:2px;flex:none;width:186px;padding:2px;border-radius:8px;background:rgba(0,0,0,.06);box-sizing:border-box}.sseg.onoff{width:96px}
-.sseg i{flex:1;min-width:0;height:24px;display:grid;place-items:center;border-radius:6px;font-style:normal;font-size:12px;color:rgba(28,28,30,.6);cursor:pointer;white-space:nowrap}
-.sseg i.on{background:#fff;color:#1C1C1E;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.slink{display:flex;align-items:center;width:calc(100% + 14px);height:30px;margin:0 -7px;padding:0 7px;border-radius:10px;font-size:13px;color:#1C1C1E;text-align:left}
-.slink:hover,.slink.ghov{background:rgba(0,0,0,.06)}
+/* (.srow 와 .tr 은 가짜 Figma 화면의 줄에도 쓰는 이름이라, 거기서 온 여백·밑줄을 여기서 지운다) */
+.sheet .srow{display:flex;align-items:center;justify-content:space-between;gap:8px;height:34px;padding:0;border:0;font-size:13px;color:var(--g1)}
+.sheet .srow>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sseg{display:flex;gap:2px;flex:none;width:186px;padding:2px;border-radius:8px;background:rgba(255,255,255,.024);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);box-sizing:border-box}.sseg.onoff{width:96px}
+.sseg i{flex:1;min-width:0;height:24px;display:grid;place-items:center;border-radius:6px;font-style:normal;font-size:12px;color:rgba(255,255,255,.55);cursor:pointer;white-space:nowrap}
+.sseg i.on{background:rgba(255,255,255,.12);color:#fff;font-weight:600;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.slink{display:flex;align-items:center;width:calc(100% + 14px);height:30px;margin:0 -7px;padding:0 7px;border-radius:10px;font-size:13px;color:var(--g1);text-align:left}
+.slink:hover,.slink.ghov{background:rgba(255,255,255,.08)}
 @keyframes shIn{from{opacity:0;transform:scale(.5)}}
-.sheet .back{display:flex;align-items:center;gap:8px;height:36px;font-size:15px;font-weight:700;color:#1C1C1E;padding:0 4px}
-.sheet .back span{font-size:20px;line-height:1;font-weight:500;margin-top:-2px}
-.sheet hr{border:0;border-top:1px solid rgba(0,0,0,.1);margin:6px 0 8px}
-.sheet .shd{display:block;margin:0 2px 4px;font-size:12px;font-weight:600;color:rgba(28,28,30,.45)}
-.dd-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:6px;margin-bottom:4px}
+.sheet .back{display:flex;align-items:center;gap:6px;height:28px;font-size:15px;font-weight:700;color:var(--g1);padding:0}
+.sheet .back svg{flex:none;color:var(--g2)}
+.sheet hr{border:0;border-top:1px solid var(--g-hair);margin:8px 0}
+.sheet .shd{display:block;height:20px;line-height:20px;font-size:12px;font-weight:600;color:var(--g3)}
+.dd-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:6px;padding-bottom:4px}
 .dd-g button{width:34px;height:34px;justify-self:center;border-radius:50%;display:grid;place-items:center;transition:background .15s}
 .dd-g .mk{--s:20px}
-.dd-g button:hover,.dd-g button.ghov{background:rgba(0,0,0,.06)}
-.dd-g button.on{background:#0D99FF}.dd-g button.on .mk.v{color:#fff}
+.dd-g button:hover,.dd-g button.ghov{background:rgba(255,255,255,.14)}
+.dd-g button.on{background:#fff}.dd-g button.on .mk.v{color:var(--g-acc)}
+/* 날씨를 고른 동안: 아이콘들은 흐려진다 (마우스를 올린 것만 또렷하다) */
+.dd.wxon .dd-g button:not(:hover):not(.ghov) .mk{opacity:.55}
 .dd-wx{display:grid}
-.dd-wx button{display:flex;align-items:center;gap:8px;height:32px;padding:0 3px;border-radius:12px;font-size:13px;color:#1C1C1E;text-align:left}
-.dd-wx button:hover,.dd-wx button.ghov{background:rgba(0,0,0,.05)}
+.dd-wx{margin:0 -7px}
+.dd-wx button{display:flex;align-items:center;gap:8px;height:32px;padding:0 7px;border-radius:12px;font-size:13px;color:var(--g1);text-align:left}
+.dd-wx button:hover,.dd-wx button.ghov{background:rgba(255,255,255,.08)}
 .dd-wx .disc{width:26px;height:26px}.dd-wx .mk{--s:16px}
-.dd-wx button.on .disc{background:#0D99FF}.dd-wx button.on .disc .mk.v{color:#fff}
-.dd-wx .tr{margin-left:auto;display:flex;align-items:center;gap:3px;color:rgba(28,28,30,.6);font-size:13px}
-.dd-wx .tr .mk{--s:14px;opacity:.7}
-/* activity window */
-.act{position:absolute;left:50%;top:50%;width:min(560px,92%);transform:translate(-50%,-46%) scale(.98);opacity:0;pointer-events:none;z-index:8;color:#1C1C1E;border-radius:16px;overflow:hidden;
-  background:rgba(246,246,248,.9);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
-  box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 40px 90px rgba(0,0,0,.55);font-family:var(--mac);transition:opacity .2s,transform .35s var(--ease)}
-.act.open{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
-.act-bar{height:36px;display:flex;align-items:center;padding:0 14px;position:relative}
-.act-bar .lights i{width:11px;height:11px}
-.act-bar .ttl{position:absolute;left:50%;transform:translateX(-50%);font-size:12.5px;font-weight:600;color:#6B6B70}
-.act-bar .ex{margin-left:auto}
-.act-in{padding:4px 22px 18px}
-.act-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.act-top .h{display:block;font-size:17px;font-weight:650;letter-spacing:-.01em}
-.act-top small{display:block;color:#6B6B70;font-size:11.5px}
-.act .seg{display:flex;padding:3px;border-radius:99px;background:rgba(255,255,255,.7);box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 2px 8px rgba(0,0,0,.06)}
-.act .seg i{font-style:normal;height:26px;min-width:28px;padding:0 9px;display:grid;place-items:center;border-radius:99px;font-size:11.5px;font-weight:500;color:#1C1C1E}
-.act .seg i:nth-child(2){background:rgba(0,0,0,.05)}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
-.tiles div{border-radius:12px;padding:9px 10px;background:rgba(255,255,255,.6);box-shadow:0 0 0 .5px rgba(0,0,0,.08);min-height:54px}
-.tiles small{display:block;font-size:10.5px;color:#6B6B70}
-.tiles b{display:block;font-size:14px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
-.tiles em{display:block;font-style:normal;font-size:9.5px;color:#8A8A90;white-space:nowrap}
-.act-h{margin:14px 0 6px;font-size:12px;font-weight:600}
+.dd-wx button.on .disc{background:#fff}.dd-wx button.on .disc .mk.v{color:var(--g-acc)}
+.dd-wx .tr{margin-left:auto;display:flex;align-items:center;gap:3px;padding:0;border:0;color:var(--g2);font-size:12px;font-variant-numeric:tabular-nums}
+.dd-wx .tr .mk{--s:13px;opacity:.75}
+/* 작업 기록 창 (데모): 실제 앱처럼 화면 가운데(메뉴 막대 아래)에 뜬다. 안의 창 그림은 아래 '작업 기록' 구간의 것을 그대로 복제해 쓴다 (script 의 placeAct) */
+.act{position:absolute;z-index:8;opacity:0;pointer-events:none;transform:translateY(10px) scale(.985);transform-origin:50% 30%;transition:opacity .2s,transform .35s var(--ease)}
+.act.open{opacity:1;transform:none;pointer-events:auto}
+.act .aw{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.6),0 40px 90px rgba(0,0,0,.6)}
 .ex{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:#8A8A90;border:1px solid #DADADF;border-radius:4px;padding:2px 6px;text-transform:uppercase}
-.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;height:96px;align-items:end;position:relative}
-.bar{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}
-.bar .stk{width:100%;display:flex;flex-direction:column-reverse;border-radius:4px 4px 2px 2px;overflow:hidden;height:0;transition:height .9s var(--ease)}
-.bar .stk i{display:block;width:100%}
-.bar .stk .f{background:#0A84FF}.bar .stk .o{background:rgba(10,132,255,.35)}
-.bar.ghov .stk{filter:brightness(1.08)}
-.bar span{font-size:10.5px;color:#77777C}
-.bar .tip{position:absolute;bottom:calc(var(--h) + 24px);left:50%;transform:translateX(-50%);background:#1A1A1A;color:#fff;font-size:11px;padding:3px 7px;border-radius:5px;white-space:nowrap;opacity:0;transition:opacity .15s}
-.bar.ghov .tip,.bar:hover .tip{opacity:1}
 .lg{display:flex;gap:12px;margin-top:6px;font-size:10.5px;color:#6B6B70}
 .lg span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#0A84FF}.lg .o::before{background:rgba(10,132,255,.35)}
-.files{display:grid;gap:2px}
-.file{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:4px 0;font-size:12px}
-.file .m{grid-column:1/-1;height:3px;border-radius:2px;overflow:hidden}
-.file .m i{display:block;height:100%;background:#0A84FF;opacity:.75;width:0;transition:width 1s var(--ease)}
-.file .t{color:#6B6B70;font-variant-numeric:tabular-nums}
-.file.live .nm::after{content:"지금";margin-left:7px;font-size:10px;font-weight:600;color:var(--accent);background:var(--accent-soft);padding:1px 6px;border-radius:9px}
 
 /* ghost cursor */
 .ghost{position:absolute;left:0;top:0;width:22px;height:22px;z-index:20;pointer-events:none;opacity:0;transition:opacity .3s;will-change:transform}
 .ghost.on{opacity:1}
 .ghost svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
-.ghost .ring{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;border:2px solid var(--accent);opacity:0;transform:scale(.4)}
-.ghost.click .ring{animation:ring .45s var(--ease)}
-@keyframes ring{30%{opacity:1}to{opacity:0;transform:scale(1.5)}}
+.ghost .ring{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;border:2px solid var(--accent);opacity:0;transform:scale(.4)}   /* 누를 때 퍼지는 고리는 script 의 click() 이 움직인다 */
 .ghost .tagg{position:absolute;left:20px;top:20px;font:500 10px var(--mono);letter-spacing:.06em;background:var(--accent);color:#fff;padding:2px 6px;border-radius:4px;white-space:nowrap;text-transform:uppercase}
 
 /* page-switch section ------------------------------------------- */
@@ -690,13 +692,22 @@ footer .peekrow{display:flex;gap:8px;align-items:center}
 /* ================= glass concept =================
    A soft colour field drifts behind the whole page; every surface above it is frosted glass
    (translucent white + blur + a bright top edge + one hairline). The Figma mock stays solid: it is the product. */
-.aura{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
-.aura i{position:absolute;border-radius:50%;filter:blur(80px);opacity:.5;animation:drift 36s ease-in-out infinite alternate}
-.aura i:nth-child(1){width:56vw;height:56vw;left:-12vw;top:-16vw;background:#7FA2FF}
-.aura i:nth-child(2){width:44vw;height:44vw;right:-10vw;top:12vh;background:#8FE3D0;animation-delay:-9s;animation-duration:42s}
-.aura i:nth-child(3){width:40vw;height:40vw;left:24vw;bottom:-20vw;background:#FFC9A8;opacity:.42;animation-delay:-18s;animation-duration:48s}
-.aura i:nth-child(4){width:30vw;height:30vw;right:18vw;bottom:-6vw;background:#B9C7FF;animation-delay:-4s}
-@keyframes drift{50%{transform:translate(6vw,4vh) scale(1.08)}100%{transform:translate(-4vw,8vh) scale(.95)}}
+/* 뒤에서 천천히 떠다니는 색 번짐. 사파리에서 메모리를 덜 쓰게 두 가지를 지킨다 (웹 프로세스 350MB → 225MB쯤, 화면에 보이는 상태에서 잰 값):
+   1) 번짐을 내용 "아래(z-index:-1)"에 두지 않는다. 그러면 사파리가 페이지 내용 전체를 한 겹 더 따로 그려 125MB를 더 쓴다.
+      번짐은 z-index:0, 내용(main·footer)은 그 위 z-index:1 로 둔다. 바탕색은 html 이 칠한다.
+   2) 큰 원(지름 30~56vw)을 80px 로 흐리지 않고, 8분의 1 크기 원을 10px 로 흐린 뒤 8배로 키운다. 결과 그림은 같고 층이 64분의 1 크기다.
+      i 는 원래 원의 자리·크기만 잡고(칠하지 않는다), 그 한가운데의 ::before 가 작은 원이다. */
+html{background:var(--bg)}
+.aura{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+main,footer{position:relative;z-index:1}
+.aura i{position:absolute}
+.aura i::before{content:"";position:absolute;inset:43.75%;border-radius:50%;background:var(--c);filter:blur(10px);opacity:var(--o,.5);
+  transform:scale(8);animation:drift var(--dur,36s) ease-in-out var(--delay,0s) infinite alternate}
+.aura i:nth-child(1){width:56vw;height:56vw;left:-12vw;top:-16vw;--c:#7FA2FF}
+.aura i:nth-child(2){width:44vw;height:44vw;right:-10vw;top:12vh;--c:#8FE3D0;--delay:-9s;--dur:42s}
+.aura i:nth-child(3){width:40vw;height:40vw;left:24vw;bottom:-20vw;--c:#FFC9A8;--o:.42;--delay:-18s;--dur:48s}
+.aura i:nth-child(4){width:30vw;height:30vw;right:18vw;bottom:-6vw;--c:#B9C7FF;--delay:-4s}
+@keyframes drift{50%{transform:translate(6vw,4vh) scale(8.64)}100%{transform:translate(-4vw,8vh) scale(7.6)}}
 body{background:transparent}
 .glass,.nav.scrolled,.hbar,.ctl,.wx,.perm div,.steps,.cmd,.icons{background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow);border:1px solid var(--glass-edge)}
 .nav{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -731,7 +742,7 @@ footer{border-top-color:var(--glass-line)}
 .steps code{background:var(--glass-hi);border-color:var(--glass-line)}
 @media (max-width:900px){.ic-t:nth-child(7n){border-right:1px solid var(--glass-line)}.ic-t:nth-child(4n){border-right:0}.ic-t:nth-last-child(-n+7){border-bottom:1px solid var(--glass-line)}.perm div{padding:24px!important;border-bottom:1px solid var(--glass-edge)}}
 @media (max-width:640px){.ic-t:nth-child(4n){border-right:1px solid var(--glass-line)}.ic-t:nth-child(2n){border-right:0}.cmd{border-radius:20px}}
-@media (prefers-reduced-motion:reduce){.aura i{animation:none}}
+@media (prefers-reduced-motion:reduce){.aura i::before{animation:none}}
 
 /* weather sheet: same big tiles as the icons, set apart as its own sheet with a sky tint */
 .wxs{margin-top:var(--sp-7)}
@@ -835,9 +846,9 @@ footer{border-top-color:var(--glass-line)}
 .rv-chart{width:100%;height:auto;aspect-ratio:200/60}
 .rv-tools{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:3px;padding:3px;border-radius:8px;background:#2C2C2C;border:1px solid #3D3D3D}
 .rv-tools i{width:16px;height:16px;border-radius:4px;background:#3A3A3A}.rv-tools i.on{background:#0D99FF}
-.rv-chip{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:5px;height:24px;padding:0 6px 0 7px;border-radius:6px;background:#3A3A3A;border:1px solid #4A4A4A;font-size:9px;font-weight:500;
+.rv-chip{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:5px;height:24px;padding:0 6px 0 7px;border-radius:8px;background:#2C2C2C;border:1px solid #3D3D3D;font-size:9px;font-weight:450;
   animation:rvChip 6s var(--ease) infinite}
-.rv-chip svg{width:8px;height:10px;color:#EDEDED}.rv-chip span{color:#E6E6E6;margin-left:2px}
+.rv-chip svg{width:8px;height:10px;color:#fff}.rv-chip span{color:#fff;margin-left:2px}.rv-chip span+span{color:rgba(255,255,255,.4)}
 .rv-panel{position:absolute;left:0;top:0;bottom:0;width:34%;background:#2C2C2C;border-right:1px solid #3D3D3D;font-size:8.5px;transform:translateX(-102%);animation:rvPanel 6s var(--ease) infinite}
 .rv-ph{padding:8px 8px 4px}.rv-ph b{display:block;font-size:9px}.rv-ph small{color:#7A7A7A;font-size:8px}
 .rv-tabs{display:flex;gap:3px;padding:2px 8px 5px;border-bottom:1px solid #3D3D3D}.rv-tabs span{padding:2px 5px;border-radius:3px;color:#A8A8A8}.rv-tabs .on{background:#383838;color:#F2F2F2}
@@ -845,15 +856,19 @@ footer{border-top-color:var(--glass-line)}
 .rv-row{position:relative;z-index:1;display:flex;align-items:center;gap:4px;height:15px;padding:0 6px 0 calc(8px + var(--ind) * 8px);white-space:nowrap;overflow:hidden;color:#E6E6E6}
 .rv-row i{width:8px;height:8px;color:#8A8A8A;flex:none;display:grid}.rv-row svg{width:8px;height:8px}
 .rv-row.cur{font-weight:600}.rv-row.comp i{color:#B57CFF}.rv-row.sel{background:#4A5878}
-.rv-hov{position:absolute;left:4px;right:4px;height:15px;top:calc(56% + 0px);border-radius:3px;background:rgba(255,255,255,.07);animation:rvHov 6s var(--ease) infinite}
-.rv-edge{position:absolute;left:0;top:6%;bottom:6%;width:3px;border-radius:2px;background:var(--accent);opacity:0;animation:rvEdge 6s infinite}
-.rv-cur{position:absolute;width:12px;height:15px;left:58%;top:58%;z-index:5;animation:rvCur 6s var(--ease) infinite}
-@keyframes rvCur{0%,8%{left:58%;top:58%}22%,27%{left:.5%;top:50%}36%{left:12%;top:58%}46%{left:16%;top:68%}56%{left:14%;top:78%}66%{left:16%;top:70%}76%,100%{left:58%;top:58%}}
-@keyframes rvEdge{0%,20%{opacity:0;box-shadow:none}23%,28%{opacity:1;box-shadow:0 0 14px 4px rgba(29,77,255,.65)}34%,100%{opacity:0;box-shadow:none}}
+/* 커서와 줄 강조는 left/top 대신 transform 으로 옮긴다: 배치를 다시 계산하지 않고 합성기가 화면 주사율대로 그린다.
+   transform 의 %는 자기 크기 기준이라, 둘 다 움직일 판(.rv-curw: 그림 전체, .rv-hov: 패널 높이 전체) 크기로 만들고 그 안 왼쪽 위에 그린다 */
+.rv-hov{position:absolute;left:4px;right:4px;top:0;bottom:0;pointer-events:none;transform:translateY(56%);animation:rvHov 6s var(--ease) infinite}
+.rv-hov::before{content:"";position:absolute;left:0;right:0;top:0;height:15px;border-radius:3px;background:rgba(255,255,255,.07)}
+.rv-edge{position:absolute;left:0;top:6%;bottom:6%;width:3px;border-radius:2px;background:var(--accent);box-shadow:0 0 14px 4px rgba(29,77,255,.65);opacity:0;animation:rvEdge 6s infinite}
+.rv-curw{position:absolute;inset:0;z-index:5;pointer-events:none;transform:translate(58%,58%);animation:rvCur 6s var(--ease) infinite}
+.rv-cur{position:absolute;left:0;top:0;width:12px;height:15px}
+@keyframes rvCur{0%,8%{transform:translate(58%,58%)}22%,27%{transform:translate(.5%,50%)}36%{transform:translate(12%,58%)}46%{transform:translate(16%,68%)}56%{transform:translate(14%,78%)}66%{transform:translate(16%,70%)}76%,100%{transform:translate(58%,58%)}}
+@keyframes rvEdge{0%,20%{opacity:0}23%,28%{opacity:1}34%,100%{opacity:0}}
 @keyframes rvPanel{0%,26%{transform:translateX(-102%)}31%,74%{transform:none}80%,100%{transform:translateX(-102%)}}
 @keyframes rvChip{0%,24%{opacity:1;transform:none}29%,76%{opacity:0;transform:translateY(3px)}82%,100%{opacity:1;transform:none}}
-@keyframes rvHov{0%,34%{top:58%;opacity:0}38%{top:58%;opacity:1}46%{top:66%}56%{top:76%}66%{top:68%;opacity:1}72%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.rv-panel{animation:none;transform:none}.rv-chip{animation:none;opacity:0}.rv-cur,.rv-edge,.rv-hov{animation:none}}
+@keyframes rvHov{0%,34%{transform:translateY(58%);opacity:0}38%{transform:translateY(58%);opacity:1}46%{transform:translateY(66%)}56%{transform:translateY(76%)}66%{transform:translateY(68%);opacity:1}72%{opacity:0}100%{transform:translateY(56%);opacity:0}}
+@media (prefers-reduced-motion:reduce){.rv-panel{animation:none;transform:none}.rv-chip{animation:none;opacity:0}.rv-curw,.rv-edge,.rv-hov{animation:none}}
 
 /* feature rows: a pictogram, a title and one explaining line (shortcuts sit inline, small) */
 .krows li{align-items:flex-start}
@@ -867,43 +882,80 @@ footer{border-top-color:var(--glass-line)}
 
 /* activity: the real Activity window (Summary.swift), glass like the app, with sample data */
 .act-sec .fbody{grid-template-columns:.8fr 1.2fr}
+.act-sec .fbody>*{min-width:0}   /* 줄여 그린 창이 칸 폭을 밀어 넓히지 않게 (격자 칸의 최소 폭은 내용 폭이 기본) */
 .fshot.real{padding:var(--sp-5)}
-.aw{border-radius:16px;overflow:hidden;background:rgba(246,246,248,.82);box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 24px 48px -24px rgba(14,15,18,.45);font-family:var(--mac);color:#1C1C1E}
-.aw-bar{position:relative;height:28px;display:flex;align-items:center;padding:0 10px}
-.aw-bar b{position:absolute;left:0;right:0;text-align:center;font-size:11px;font-weight:600;color:#8A8A90}
-.aw-lights{display:flex;gap:6px}.aw-lights i{width:10px;height:10px;border-radius:50%;background:#FF5F57}.aw-lights i:nth-child(2){background:#FEBC2E}.aw-lights i:nth-child(3){background:#28C840}
-.aw-in{padding:8px 18px 16px}
-.aw-head{display:flex;justify-content:space-between;align-items:flex-start}
-.aw-head b{display:block;font-size:15px;font-weight:600}.aw-head small{font-size:10.5px;color:#6B6B70}
-.aw-nav{display:flex;padding:2px;border-radius:99px;background:rgba(255,255,255,.7);box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 2px 6px rgba(0,0,0,.05)}.aw-nav span{height:20px;min-width:22px;padding:0 7px;display:grid;place-items:center;border-radius:99px;font-size:10px;font-weight:500}.aw-nav span:nth-child(2){background:rgba(0,0,0,.05)}
-.aw-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
-.aw-stats div{border-radius:10px;padding:7px 8px;background:rgba(255,255,255,.55);box-shadow:0 0 0 .5px rgba(0,0,0,.08);min-height:44px}
-.aw-stats small{display:block;font-size:9px;color:#6B6B70}.aw-stats b{display:block;font-size:12px;font-weight:600;white-space:nowrap}.aw-stats em{font-style:normal;font-size:8px;color:#8A8A90;white-space:nowrap}
-.aw-h{margin:12px 0 6px;font-size:10px;font-weight:600}
-.aw-chart{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:84px;align-items:end}
-.aw-day{display:grid;grid-template-rows:1fr auto;height:100%;gap:3px;text-align:center}.aw-day span{font-size:8.5px;color:#8A8A90}
-.aw-col{display:flex;flex-direction:column-reverse;justify-content:flex-start;border-radius:3px 3px 1px 1px;overflow:hidden}
-.aw-col i{display:block;height:calc(var(--h) * 100%)}.aw-col .f{background:#0A84FF}.aw-col .o{background:rgba(10,132,255,.35)}
-.aw-legend{display:flex;gap:10px;margin-top:4px;font-size:8.5px;color:#6B6B70}
-.aw-legend span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:#0A84FF}.aw-legend .o::before{background:rgba(10,132,255,.35)}
-.aw-rank{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.aw-rank ul{list-style:none}.aw-rank li{display:grid;grid-template-columns:1fr auto;gap:2px 6px;padding:3px 0;font-size:9.5px}
-.aw-rank .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.aw-rank em{font-style:normal;color:#A1A1A6;font-size:8.5px}.aw-rank .t{color:#6B6B70}
-.aw-rank li i{grid-column:1/-1;height:2.5px;border-radius:2px;background:#0A84FF;width:calc(var(--w) * 100%);opacity:.75}
-.aw-foot{display:flex;gap:12px;margin-top:10px;font-size:9.5px;color:#6B6B70}
-.aw-foot span{display:inline-flex;align-items:center;gap:3px}.aw-foot svg{width:11px;height:11px}.aw-foot .lock{margin-left:auto;color:#A1A1A6}
-.aw-btns{display:flex;justify-content:space-between;margin-top:10px}
-.aw-btns span{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 11px;border-radius:99px;font-size:9.5px;font-weight:500;background:rgba(255,255,255,.6);box-shadow:0 0 0 .5px rgba(0,0,0,.1)}
-.aw-btns svg{width:11px;height:11px}.aw-btns .del{color:#E5484D}
-.aw-strip{display:flex;align-items:center;gap:var(--sp-3);margin-top:var(--sp-4);padding:var(--sp-3) var(--sp-4);border-radius:12px;background:var(--glass-hi);box-shadow:0 0 0 1px var(--glass-line)}
-.aw-strip .st-disc{position:relative;width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:rgba(14,15,18,.06)}.aw-strip .st-disc .am-ring{position:absolute;inset:-3px;width:46px;height:46px}
-.aw-strip b{display:block;font-size:var(--fs-s);line-height:var(--lh-s);font-weight:600}.aw-strip small{display:block;font-size:var(--fs-m);line-height:var(--lh-m);color:#C2570C}
-.aw-strip>.mono{margin-left:auto}
-/* keep the section short: show the real window's top half (numbers + week chart) and fade the rest out */
-.aw-in{max-height:300px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
-.aw-rank,.aw-foot,.aw-btns{display:none}
+/* 작업 기록 창 — 실제 앱 그대로 (Summary.swift, 어두운 테마). 창은 700×782 (제목 막대 28) 로 짜고 칸 폭에 맞춰 통째로 줄인다 (transform: 글자를 다시 배치하지 않아서, 작은 화면에서도 줄바꿈·겹침이 생기지 않는다).
+   실제 창을 같은 받침 위에서 찍어 잰 값: 창 유리는 어두운 바탕(30) 위에서 39, 칸은 그 위에 흰색 5.5%, 막대는 #3478F6, 그 밖의 작업은 40%, 순위 막대는 60%, 모서리 17 */
+.aw{position:relative;width:700px;height:782px;border-radius:17px;overflow:hidden;text-align:left;font-family:var(--mac);line-height:1.25;color:rgba(255,255,255,.85);
+  --a1:rgba(255,255,255,.85);--a2:rgba(255,255,255,.55);--a3:rgba(255,255,255,.25);--acc:#3478F6;
+  background:rgba(40,40,41,.94);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.6)}
+.aw svg{display:block;flex:none;width:16px;height:16px;padding:2px;box-sizing:border-box}
+.aw-bar{position:relative;height:28px}
+.aw-lights{position:absolute;left:9px;top:9px;display:flex;gap:9px}
+.aw-lights i{width:14px;height:14px;border-radius:50%;background:#FF5F57}.aw-lights i:nth-child(2){background:#FEBC2E}.aw-lights i:nth-child(3){background:rgba(255,255,255,.2)}
+.aw-bar b{position:absolute;left:84px;top:8px;font-size:13px;line-height:16px;font-weight:600;color:var(--a2)}
+.aw-in{display:flex;flex-direction:column;gap:18px;padding:24px}
+.aw-head{display:flex;justify-content:space-between;align-items:center;height:42px}
+.aw-head b{display:block;font-size:17px;line-height:22px;font-weight:600;color:var(--a1)}
+.aw-head small{display:block;margin-top:2px;font-size:13px;line-height:16px;color:var(--a2)}
+.aw-nav,.aw-btns span{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 4px 12px -6px rgba(0,0,0,.5)}
+.aw-nav{display:flex;padding:4px;border-radius:99px}
+.aw-nav span{display:grid;place-items:center;height:32px;border-radius:99px;font-size:12.5px;font-weight:500;color:var(--a1);transition:background .12s}
+.aw-nav span:nth-child(odd){width:36px}.aw-nav span:nth-child(2){padding:0 12px}
+.aw-nav span:hover,.aw-nav span.ghov{background:rgba(255,255,255,.1)}
+.aw-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.aw-stats div{height:80px;padding:12px;border-radius:10px;background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.aw-stats small{display:block;font-size:10px;line-height:13px;color:var(--a2)}
+.aw-stats b{display:block;margin-top:4px;font-size:15px;line-height:19px;font-weight:600;white-space:nowrap;color:var(--a1)}
+.aw-stats em{display:block;margin-top:4px;font-style:normal;font-size:10px;line-height:13px;white-space:nowrap;color:var(--a3)}
+.aw-h{font-size:13px;line-height:16px;font-weight:700;color:var(--a1)}
+.aw-week{height:200px}
+/* 하루별: 오른쪽에 시간 눈금, 가로 눈금선, 날짜 사이 점선 (Swift Charts 기본 모양) */
+.aw-chart{position:relative;height:170px;margin-top:8px}
+.aw-plot{position:absolute;left:0;top:0;right:31px;height:134px}
+.aw-y{position:absolute;left:0;right:0;font-style:normal;top:calc((4 - var(--v)) / 4 * 100%);height:1px;margin-top:-.5px;background:rgba(255,255,255,.12)}
+.aw-y span{position:absolute;left:calc(100% + 6px);top:-7px;font-size:11px;line-height:14px;color:var(--a2);white-space:nowrap}
+.aw-days{position:absolute;left:0;top:0;width:100%;height:153px;display:grid;grid-template-columns:repeat(7,1fr)}
+.awd{position:relative;border-left:1px dashed rgba(255,255,255,.13)}.awd:last-child{border-right:1px dashed rgba(255,255,255,.13)}
+.awd i{position:absolute;left:15%;width:70%}
+.awd .f{top:calc(134px - var(--f) / 240 * 134px);height:calc(var(--f) / 240 * 134px);background:var(--acc)}
+.awd .o{top:calc(134px - (var(--f) + var(--o)) / 240 * 134px);height:calc(var(--o) / 240 * 134px);background:rgba(52,120,246,.4)}
+.awd span{position:absolute;left:0;right:0;top:136px;text-align:center;font-size:11.5px;line-height:15px;color:var(--a2);white-space:nowrap}
+.aw-legend{position:absolute;left:0;top:153px;display:flex;gap:12px;font-size:11.5px;line-height:16px;color:var(--a2)}
+.aw-legend span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--acc)}.aw-legend .o::before{background:rgba(52,120,246,.4)}
+.aw-rank{display:grid;grid-template-columns:1fr 1fr;gap:20px;height:228px}
+.aw-rank .aw-h{height:28px}
+.aw-rank ul{list-style:none;margin:0;padding:0}
+.aw-rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:4px;align-content:start;height:40px;font-size:12px;line-height:15px}
+.aw-rank .n{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap;color:var(--a1)}
+.aw-rank .n span{overflow:hidden;text-overflow:ellipsis}
+.aw-rank .n em{min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;font-size:10px;color:var(--a3)}
+.aw-rank .t{color:var(--a2);font-variant-numeric:tabular-nums}
+.aw-rank li i{grid-column:1/-1;margin-top:3px;height:4px;border-radius:2px;background:rgba(52,120,246,.6);width:max(2px,calc(var(--w) * 100%))}
+.aw-foot{display:flex;align-items:center;gap:20px;height:36px;font-size:12.5px;color:var(--a2);font-variant-numeric:tabular-nums}
+.aw-foot span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.aw-foot .lock{margin-left:auto;font-size:11.5px;color:var(--a3)}
+.aw-btns{display:flex;justify-content:space-between}
+.aw-btns span{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:99px;font-size:12.5px;font-weight:500;color:var(--a1);transition:background .12s}
+.aw-btns span:hover,.aw-btns span.ghov{background:rgba(255,255,255,.16)}
+.aw-btns .del{color:#FF453A}
+/* 이 구간에서는 창의 위쪽(숫자와 하루별)까지 보이고 그 아래는 흐려진다. 폭에 맞춰 통째로 줄인다 (script 가 --awz 를 맞춘다) */
+.aw-fit{position:relative;height:calc(486px * var(--awz,.86));overflow:hidden;border-radius:calc(17px * var(--awz,.86)) calc(17px * var(--awz,.86)) 0 0;
+  -webkit-mask-image:linear-gradient(#000 76%,transparent);mask-image:linear-gradient(#000 76%,transparent)}
+.aw-fit .aw{transform:scale(var(--awz,.86));transform-origin:0 0}
+/* 큰 칸(오늘 작업): 실제 패널의 왼쪽 위 칸 세 상태 — 평소 · 쉬지 않고 50분이 넘음 · 8시간이 넘음. Figma 캔버스 위에 뜬 모습 */
+.bigrow{margin-top:var(--sp-4);padding:20px 16px 14px;border-radius:14px;text-align:center;font:400 12.5px/1.3 var(--mac);
+  background:#1E1E1E radial-gradient(circle at 1px 1px,#2A2A2A 1px,transparent 0) 0 0/16px 16px;
+  --g1:rgba(255,255,255,.92);--g2:rgba(255,255,255,.75)}
+.bigrow-in{display:inline-flex;gap:12px}
+.bigrow .gl.big{width:140px}
+.big .bt-foot small.warn{color:#FF9F0A;font-weight:600}
+.big.over .bt-lvl i{background:rgba(255,159,10,.42)}
+.big.over .bt-foot small{color:var(--g1);font-weight:600}
+.bigrow>.mono{margin-top:12px;color:rgba(255,255,255,.42)}
 @media (max-width:900px){.act-sec .fbody{grid-template-columns:1fr}}
-@media (max-width:640px){.aw-stats{grid-template-columns:repeat(2,1fr)}.aw-rank{grid-template-columns:1fr}.aw-in{max-height:470px}.aw-strip>.mono{display:none}}
+@media (max-width:640px){.bigrow-in{transform:scale(.66);transform-origin:50% 0;margin:0 -76px -48px}}
 
 /* finale: one big glass card with a strong colour glow, the scenes drifting across, a large centred line */
 .fin{border-top:0}
@@ -914,18 +966,22 @@ footer{border-top-color:var(--glass-line)}
   background:radial-gradient(40% 50% at 30% 40%,rgba(127,162,255,.55),transparent 70%),radial-gradient(35% 45% at 72% 35%,rgba(143,227,208,.5),transparent 70%)}
 .fin-rail{position:relative;height:64px;margin:0 calc(var(--sp-8) * -1) var(--sp-8);overflow:hidden;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
-.fin-track{display:flex;gap:var(--sp-8);width:max-content;animation:finDrift 60s linear infinite}
-.fin-track .mk{--s:56px;color:var(--ink)}
-@keyframes finDrift{to{transform:translateX(-50%)}}
+/* 아이콘 하나하나가 따로 왼쪽으로 흐른다 (60초에 한 바퀴 = 아이콘 14개 × 간격). 왼쪽 밖으로 나가면 오른쪽 밖에서 다시 들어온다.
+   긴 띠(3,296px) 하나를 통째로 움직이면 사파리가 그 띠에서 보이는 부분을 매 장면 다시 계산해서 웹 프로세스 CPU 6%를 썼고,
+   띠 길이의 절반(-50%)만큼 옮겨서 한 바퀴마다 간격의 반(32px)씩 튀었다. 작은 층 14개는 그런 계산이 필요 없고, 한 바퀴가 딱 맞는다. */
+.fin-track{position:relative;height:56px;--pitch:calc(56px + var(--sp-8));--n:14}
+.fin-it{position:absolute;top:0;left:calc(var(--pitch) * var(--i));animation:finDrift 60s linear infinite}
+.fin-track .mk{--s:56px;color:var(--ink);display:block}   /* span 이라 블록으로 바꿔야 크기가 잡힌다 */
+@keyframes finDrift{from{transform:translateX(calc(var(--pitch) * (var(--n) - 1 - var(--i))))}to{transform:translateX(calc(var(--pitch) * (-1 - var(--i))))}}
 .fin-h{font-size:var(--fs-t);line-height:var(--lh-t);letter-spacing:-.032em;font-weight:700}   /* 섹션 제목과 같은 Title 단계·굵기 */
 .fin-sub{margin-top:var(--sp-5);font-size:var(--fs-h);line-height:var(--lh-h);color:var(--ink-2)}
 .fin-bar{margin:var(--sp-7) auto 0}
-.fin-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-7);margin-top:var(--sp-8);padding-top:var(--sp-7);border-top:1px solid var(--glass-line);text-align:left}
+.fin-notes{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-7);margin-top:var(--sp-8);padding-top:var(--sp-7);border-top:1px solid var(--glass-line);text-align:left}
 .fin-notes b{display:block;font-size:var(--fs-b);line-height:var(--lh-b);font-weight:600}
 .fin-notes p{margin-top:var(--sp-2);font-size:var(--fs-s);line-height:var(--lh-s);color:var(--ink-2)}
 .fin-notes code{font:500 var(--fs-m)/var(--lh-m) var(--mono);background:var(--glass-hi);border:1px solid var(--glass-line);padding:1px 6px;border-radius:4px;word-break:break-all}
 @media (max-width:900px){.fin-notes{grid-template-columns:1fr;gap:var(--sp-5)}.fin-card{padding:var(--sp-8) var(--sp-5) var(--sp-7)}.fin-rail{margin:0 calc(var(--sp-5) * -1) var(--sp-7)}}
-@media (prefers-reduced-motion:reduce){.fin-track{animation:none}}
+@media (prefers-reduced-motion:reduce){.fin-it{animation:none}}
 
 .net{display:flex;align-items:flex-start;gap:var(--sp-3);margin-top:var(--sp-5);padding:var(--sp-4) var(--sp-5);border-radius:16px;font-size:var(--fs-s);line-height:var(--lh-s);color:var(--ink-2);
   background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow)}
@@ -942,6 +998,39 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
 .cmdline{display:block;margin-top:6px;white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .cmdline::-webkit-scrollbar{display:none}
 @media (max-width:640px){.cmdline{white-space:normal;word-break:break-all}}
+
+/* 화면 밖(.zz: script 가 붙였다 뗀다)의 움직임은 빼 둔다. 화면에 들어오기 조금 전에 처음부터 다시 돈다.
+   멈추기(animation-play-state:paused)로는 부족하다: WebKit 은 멈춘 애니메이션이 있어도 장면마다 렌더링을 다시 돌려 CPU 를 7%쯤 쓴다 (빼면 0%) */
+.zz,.zz *,.zz *::before,.zz *::after{animation-name:none!important}
+
+/* 휴대폰·태블릿(.handheld: head 의 script 가 붙인다)에서는 Mac 앱을 받을 수 없으니, 받기 대신 이 페이지를 Mac으로 보낸다 */
+.send{display:none}
+.handheld .hb.copy2,.handheld .hb.dl,.handheld .nav .get{display:none}
+.handheld .hb.send{display:inline-flex;background:var(--accent);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 8px 16px -8px rgba(29,77,255,.7)}
+.handheld .nav .send{display:inline-flex;margin-left:var(--sp-3)}
+.send.ok{background:var(--ok)!important;border-color:var(--ok);color:#fff}
+@media (max-width:640px){.handheld .nav .send{margin-left:var(--sp-2)}}
+
+/* 투명도 줄이기·대비 높이기: macOS 처럼 유리를 불투명한 면으로 바꾼다 (흐림도 끈다) */
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root{--glass:#F8F9FB;--glass-hi:#FFFFFF;--glass-blur:none}
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .hbar,.fin-card{background:#F8F9FB}
+  .fin-card{isolation:isolate}
+  .mb{background:#F0F1F4}
+  .dd .gl,.sheet,.bigrow .gl{background:#2B2B2D}
+  .aw{background:#2C2C2E}
+  .dd .gl:hover,.dd .gl.ghov{background:#3C3C3F}
+  .etip{background:#FAFAFC}
+}
+/* 대비 높이기: 흐린 글자와 선을 진하게, 유리 가장자리는 보이는 선으로, 뒤의 색 번짐은 걷어 낸다 */
+@media (prefers-contrast:more){
+  :root{--ink-2:#2E3138;--ink-3:#545862;--line:#A3A7AF;--line-2:#C4C7CE;--glass-line:rgba(14,15,18,.3);--glass-edge:#A3A7AF}
+  .aura,.fin-card::before{display:none}
+  body{background:var(--bg)}
+  .hbar{border-color:var(--glass-edge)}
+  .dd .gl,.sheet{box-shadow:0 0 0 1px rgba(0,0,0,.45),0 6px 16px -8px rgba(0,0,0,.24)}
+}
 </style>
 </head>
 <body>
@@ -962,7 +1051,8 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
       <a href="#reveal">패널 꺼내기</a><a href="#jump">페이지</a><a href="#icons">아이콘</a><a href="#activity">작업 기록</a><a href="#privacy">권한</a><a href="#install">설치</a>
     </nav>
     <a class="lang" href="en/" hreflang="en" lang="en" title="English">EN</a>
-    <a class="btn btn-o" href="https://github.com/kjh13242/layerhover/releases/latest/download/Layerhover.zip">받기</a>
+    <a class="btn btn-o get" href="https://github.com/kjh13242/layerhover/releases/latest/download/Layerhover.zip">받기</a>
+    <button class="btn btn-o send" type="button">Mac으로 보내기</button>
   </div>
 </header>
 
@@ -976,6 +1066,7 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
       <code><span>$ </span>brew install --cask kjh13242/layerhover/layerhover</code>
       <button class="hb copy2" data-copy="brew install --cask kjh13242/layerhover/layerhover">복사</button>
       <a class="hb dl" href="https://github.com/kjh13242/layerhover/releases/latest/download/Layerhover.zip">zip 받기 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.5v8M2.5 6 6 9.5 9.5 6"/></svg></a>
+      <button class="hb send" type="button">Mac으로 보내기 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7.5V1.5M3.5 4 6 1.5 8.5 4M3.8 6H2.5v5h7V6H8.2"/></svg></button>
     </div>
     <div class="meta mono nc"><span>macOS 13+</span></div>
   </div>
@@ -1010,18 +1101,18 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
           <div class="cc-top">
             <button class="gl big" id="ccStatus" aria-label="오늘 작업, 2시간 40분, 하루 8시간 중 33%"><span class="bt-lvl" aria-hidden="true"><i id="bigFill" style="height:33.3%"></i></span><span class="bt-head"><span class="bt-row"><span>오늘 작업</span></span><b class="bt-n">2<small>시간 </small>40<small>분</small></b></span><span class="bt-foot"><small id="bigS">쉬지 않고 35분</small></span></button>
             <div class="cc-col">
-              <div class="cc-split"><button class="gl ccp" id="restOpen" aria-label="패널 꺼내기 자세히"><i class="disc"><span class="gm"><svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2" width="11" height="10" rx="1.8"/><path d="M5 2v10"/></svg></span></i><span class="tx"><b>패널 꺼내기</b><small id="restT">켬</small></span><i class="chev" aria-hidden="true"></i></button><button class="cc-disc" id="restBtn" aria-pressed="true" aria-label="패널 꺼내기"></button></div>
-              <div class="cc-split"><button class="gl ccp" data-act="log" aria-label="작업 기록 자세히"><i class="disc"><span class="gm"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="7" width="1.8" height="6" rx=".5"/><rect x="6" y="4" width="1.8" height="9" rx=".5"/><rect x="9" y="6" width="1.8" height="7" rx=".5"/><rect x="12" y="9" width="1.8" height="4" rx=".5"/><rect x="2" y="13.4" width="12" height="1" rx=".5"/></svg></span></i><span class="tx"><b>작업 기록</b><small id="logT">기록 중</small></span><i class="chev" aria-hidden="true"></i></button><button class="cc-disc" id="logBtn" aria-pressed="true" aria-label="작업 기록"></button></div>
+              <div class="cc-split"><button class="gl ccp" id="restOpen" aria-label="패널 꺼내기 자세히"><i class="disc"><span class="gm"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.1" y="3.85" width="15.8" height="12.3" rx="3.1"/><path d="M7.6 3.85v12.3"/><path d="M4.35 7.2h1.3M4.35 9.4h1.3M4.35 11.6h1.3" stroke-width="1.25"/></svg></span></i><span class="tx"><b>패널 꺼내기</b><small id="restT">켬</small></span><i class="chev" aria-hidden="true"></i></button><button class="cc-disc" id="restBtn" aria-pressed="true" aria-label="패널 꺼내기"></button></div>
+              <div class="cc-split"><button class="gl ccp" data-act="log" aria-label="작업 기록 자세히"><i class="disc"><span class="gm"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><rect x="1.45" y="8.1" width="3.3" height="6.2" rx=".75"/><rect x="6.05" y="4.3" width="3.3" height="10" rx=".75"/><rect x="10.65" y="5.3" width="3.3" height="9" rx=".75"/><rect x="15.25" y="7.7" width="3.3" height="6.6" rx=".75"/><rect x="1" y="15.7" width="18" height="1.9" rx=".95"/></svg></span></i><span class="tx"><b>작업 기록</b><small id="logT">기록 중</small></span><i class="chev" aria-hidden="true"></i></button><button class="cc-disc" id="logBtn" aria-pressed="true" aria-label="작업 기록"></button></div>
             </div>
           </div>
           <div class="cc-row">
-            <button class="gl ccp" data-act="pal"><i class="disc"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 2.5h5.5L12 5v8.5H4z"/><circle cx="8" cy="9" r="1.8"/><path d="m9.4 10.4 1.4 1.4"/></svg></i><span class="tx"><b>Figma</b><small>페이지 검색</small></span></button>
+            <button class="gl ccp" data-act="pal"><i class="disc"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 18.1H5.9a2.3 2.3 0 0 1-2.3-2.3V4.2a2.3 2.3 0 0 1 2.3-2.3h6.8A2.3 2.3 0 0 1 15 4.2v4.9"/><path d="M6.7 5.9h5.2M6.7 8.6h5.2M6.7 11.3h2.3" stroke-width="1.3"/><circle cx="13.6" cy="14.1" r="2.9"/><path d="m15.8 16.3 2 2"/></svg></i><span class="tx"><b>Figma</b><small>페이지 검색</small></span></button>
             <div class="cc-split"><button class="gl ccp" id="ccIcon" aria-label="아이콘 자세히"><i class="disc"><span class="gm"><span class="mk" id="ddMark" data-m="buddha" style="--s:20px"></span></span></i><span class="tx"><b>아이콘</b><small id="ddNm">반가사유상</small></span><i class="chev" aria-hidden="true"></i></button><button class="cc-disc" id="iconBtn" aria-pressed="true" aria-label="아이콘"></button></div>
           </div>
           <div class="cc-foot"><button class="gl sm" data-act="set">설정</button></div>
         </div>
         <div class="sheet" id="ccSheet">
-          <button class="back" id="ccBack"><span>‹</span>메뉴 막대 아이콘</button>
+          <button class="back" id="ccBack"><svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 1.4 1.6 6.5l4.8 5.1"/></svg>메뉴 막대 아이콘</button>
           <hr>
           <small class="shd">아이콘</small>
           <div class="dd-g" id="ddGrid"></div>
@@ -1033,7 +1124,7 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
           </div>
         </div>
         <div class="sheet" id="ccReveal">
-          <div class="shead"><button class="back" id="rvBack"><span>‹</span>패널 꺼내기</button><span class="sseg onoff" id="rvOn"><i class="on">켬</i><i>끔</i></span></div>
+          <div class="shead"><button class="back" id="rvBack"><svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 1.4 1.6 6.5l4.8 5.1"/></svg>패널 꺼내기</button><span class="sseg onoff" id="rvOn"><i class="on">켬</i><i>끔</i></span></div>
           <hr>
           <small class="shd">속도</small>
           <div class="srow"><span>꺼낼 때</span><span class="sseg"><i>바로</i><i class="on">보통</i><i>느긋하게</i></span></div>
@@ -1100,31 +1191,14 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
 
             <!-- page finder palette -->
             <div class="pal" id="pal" role="dialog" aria-label="페이지로 이동">
-              <div class="pal-s"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9A9A9A" stroke-width="1.5"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input id="palIn" placeholder="페이지로 이동…" autocomplete="off" spellcheck="false" aria-label="페이지 이름"><span class="caret" id="caret" hidden></span></div>
+              <div class="pal-s"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg><input id="palIn" placeholder="페이지로 이동…" autocomplete="off" spellcheck="false" aria-label="페이지 이름"><span class="caret" id="caret" hidden></span></div>
               <div class="pal-l" id="palL"></div>
-              <div class="pal-f"><span>Sample App</span><span>↑↓ 선택 &nbsp;↩ 이동 &nbsp;esc 닫기</span></div>
+              <div class="pal-f"><span>Sample App</span><span>↑↓ 선택  ⏎ 이동  esc 닫기</span></div>
             </div>
             <div class="keys" id="keys"></div>
 
             <!-- activity window -->
-            <div class="act" id="act" aria-hidden="true">
-              <div class="act-bar"><span class="lights"><i></i><i></i><i></i></span><span class="ttl">작업 기록</span><span class="ex">예시 화면</span></div>
-              <div class="act-in">
-                <div class="act-top"><div><b class="h">이번 주 Figma 작업</b><small>2026-11-16 ~ 2026-11-22</small></div>
-                  <span class="sseg"><i>‹</i><i>이번 주</i><i>›</i></span></div>
-                <div class="tiles">
-                  <div><small>작업 시간</small><b id="actTot">0</b></div>
-                  <div><small>집중 시간</small><b id="actFocus">0</b></div>
-                  <div><small>가장 긴 집중</small><b>1시간 32분</b></div>
-                  <div><small>페이지 이동</small><b>214</b><em>Layerhover 168 · 직접 46</em></div>
-                </div>
-                <p class="act-h">하루별</p>
-                <div class="bars" id="bars"></div>
-                <div class="lg"><span class="f">집중</span><span class="o">그 밖의 작업</span></div>
-                <p class="act-h">파일</p>
-                <div class="files" id="files"></div>
-              </div>
-            </div>
+            <div class="act" id="act" aria-hidden="true"></div>
             </div>
           </div>
         </div>
@@ -1137,7 +1211,7 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
       <div class="cap"><b id="capT">패널 꺼내기</b><span id="capD"></span></div>
       <div class="btns">
         <button id="prev" aria-label="이전 데모"><svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 1 1.5 6 6 11"/></svg></button>
-        <button id="pp" class="pp" aria-label="일시 정지"><svg class="prog" viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" id="progC"/></svg><svg id="ppIco" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="1.5" width="2.6" height="9" rx=".6"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6"/></svg></button>
+        <button id="pp" class="pp" aria-label="일시 정지"><span class="prog" aria-hidden="true"><i class="pr"><b id="progR"></b></i><i class="pl"><b id="progL"></b></i></span><svg id="ppIco" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="1.5" width="2.6" height="9" rx=".6"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6"/></svg></button>
         <button id="next" aria-label="다음 데모"><svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 1l4.5 5L2 11"/></svg></button>
       </div>
       <div class="cap r"><div class="dashes" id="dashes"><i class="on"></i><i></i><i></i><i></i></div></div>
@@ -1189,7 +1263,7 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
               <div class="rv-hov"></div>
             </div>
             <div class="rv-edge"></div>
-            <svg class="rv-cur" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 .8v9.6l2.5-2.3 1.7 3.6 1.6-.7-1.7-3.5H8.6z" fill="#fff" stroke="#111" stroke-width=".7" stroke-linejoin="round"/></svg>
+            <span class="rv-curw"><svg class="rv-cur" viewBox="0 0 10 12" aria-hidden="true"><path d="M1 .8v9.6l2.5-2.3 1.7 3.6 1.6-.7-1.7-3.5H8.6z" fill="#fff" stroke="#111" stroke-width=".7" stroke-linejoin="round"/></svg></span>
           </div>
         </div>
       </div>
@@ -1257,33 +1331,8 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
         
       </div>
       <div class="fshot real"><p class="mono nc">실제 화면 · 작업 기록 창</p>
-        <div class="aw" aria-hidden="true">
-          <div class="aw-bar"><span class="aw-lights"><i></i><i></i><i></i></span><b>작업 기록</b></div>
-          <div class="aw-in">
-            <div class="aw-head"><div><b>이번 주 Figma 작업</b><small>2026-11-16 ~ 2026-11-22</small></div>
-              <div class="aw-nav"><span>‹</span><span>이번 주</span><span>›</span></div></div>
-            <div class="aw-stats">
-              <div><small>작업 시간</small><b>12시간 40분</b></div>
-              <div><small>집중 시간</small><b>8시간 5분</b></div>
-              <div><small>가장 긴 집중</small><b>1시간 32분</b></div>
-              <div><small>페이지 이동</small><b>214</b><em>Layerhover 168 · 직접 46</em></div>
-            </div>
-            <p class="aw-h">하루별</p>
-            <div class="aw-chart"><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.55"></i><i class="o" style="--h:0.25"></i></div><span>월 16</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.4"></i><i class="o" style="--h:0.3"></i></div><span>화 17</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.7"></i><i class="o" style="--h:0.25"></i></div><span>수 18</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.48"></i><i class="o" style="--h:0.32"></i></div><span>목 19</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.3"></i><i class="o" style="--h:0.22"></i></div><span>금 20</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0.05"></i><i class="o" style="--h:0.04"></i></div><span>토 21</span></div><div class="aw-day"><div class="aw-col"><i class="f" style="--h:0"></i><i class="o" style="--h:0"></i></div><span>일 22</span></div></div>
-            <div class="aw-legend"><span class="f">집중</span><span class="o">그 밖의 작업</span></div>
-            <div class="aw-rank">
-              <div><p class="aw-h">파일</p><ul><li><span class="n">Sample App</span><span class="t">6시간 12분</span><i style="--w:1"></i></li><li><span class="n">Design System</span><span class="t">3시간 4분</span><i style="--w:0.5"></i></li><li><span class="n">Marketing Site</span><span class="t">2시간 10분</span><i style="--w:0.35"></i></li><li><span class="n">Icon Library</span><span class="t">54분</span><i style="--w:0.15"></i></li><li><span class="n">Playground</span><span class="t">20분</span><i style="--w:0.06"></i></li></ul></div>
-              <div><p class="aw-h">페이지</p><ul><li><span class="n">ㄴ Home / Dashboard <em>Sample App</em></span><span class="t">2시간 41분</span><i style="--w:1"></i></li><li><span class="n">ㄴ Components / Button <em>Design System</em></span><span class="t">1시간 22분</span><i style="--w:0.51"></i></li><li><span class="n">ㄴ Onboarding / Login <em>Sample App</em></span><span class="t">58분</span><i style="--w:0.36"></i></li><li><span class="n">ㄴ Landing / Hero <em>Marketing Site</em></span><span class="t">47분</span><i style="--w:0.29"></i></li><li><span class="n">ㄴ Settings <em>Sample App</em></span><span class="t">31분</span><i style="--w:0.19"></i></li></ul></div>
-            </div>
-            <div class="aw-foot"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M6 10l4-4M7 6h3v3"/></svg>41</span><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M5.5 3v10"/></svg>168</span><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 1.5h5.5L12 4v10.5H4z"/><circle cx="7.5" cy="8.5" r="1.8"/><path d="m8.9 9.9 1.4 1.4"/></svg>23</span><span class="lock"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>이 Mac에만</span></div>
-            <div class="aw-btns"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2v8M5 5l3-3 3 3M3 9v4.5h10V9"/></svg>CSV로 내보내기…</span><span class="del"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg>기록 모두 지우기…</span></div>
-          </div>
-        </div>
-        <div class="aw-strip" aria-hidden="true">
-          <span class="st-disc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2 1.3"/></svg></span>
-          <div><b>쉬어 갈 때예요</b><small>쉬지 않고 52분 · 오늘 2시간 40분</small></div>
-          <span class="mono nc">메뉴 막대 패널 · 왼쪽 위 칸</span>
-        </div>
+        <div class="aw-fit"><div class="aw" aria-hidden="true"><div class="aw-bar"><span class="aw-lights"><i></i><i></i><i></i></span><b>작업 기록</b></div><div class="aw-in"><div class="aw-head"><div><b>이번 주 Figma 작업</b><small>2026-11-16 ~ 2026-11-22</small></div><div class="aw-nav"><span data-hov><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg></span><span data-hov>이번 주</span><span data-hov><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg></span></div></div><div class="aw-stats"><div><small>작업 시간</small><b>12시간 40분</b></div><div><small>집중 시간</small><b>8시간 5분</b></div><div><small>가장 긴 집중</small><b>1시간 32분</b></div><div><small>페이지 이동</small><b>214</b><em>Layerhover 168 · 직접 46</em></div></div><div class="aw-week"><p class="aw-h">하루별</p><div class="aw-chart"><div class="aw-plot"><i class="aw-y" style="--v:4"><span>4시간</span></i><i class="aw-y" style="--v:3"><span>3시간</span></i><i class="aw-y" style="--v:2"><span>2시간</span></i><i class="aw-y" style="--v:1"><span>1시간</span></i><i class="aw-y" style="--v:0"><span>0</span></i><div class="aw-days"><div class="awd" style="--f:120;--o:55"><i class="o"></i><i class="f"></i><span>월 16</span></div><div class="awd" style="--f:85;--o:65"><i class="o"></i><i class="f"></i><span>화 17</span></div><div class="awd" style="--f:150;--o:55"><i class="o"></i><i class="f"></i><span>수 18</span></div><div class="awd" style="--f:105;--o:70"><i class="o"></i><i class="f"></i><span>목 19</span></div><div class="awd" style="--f:25;--o:25"><i class="o"></i><i class="f"></i><span>금 20</span></div><div class="awd" style="--f:0;--o:5"><i class="o"></i><i class="f"></i><span>토 21</span></div><div class="awd" style="--f:0;--o:0"><i class="o"></i><i class="f"></i><span>일 22</span></div></div></div><div class="aw-legend"><span class="f">집중</span><span class="o">그 밖의 작업</span></div></div></div><div class="aw-rank"><div><p class="aw-h">파일</p><ul><li><span class="n"><span>Sample App</span></span><span class="t">6시간 12분</span><i style="--w:1.000"></i></li><li><span class="n"><span>Design System</span></span><span class="t">3시간 4분</span><i style="--w:0.495"></i></li><li><span class="n"><span>Marketing Site</span></span><span class="t">2시간 10분</span><i style="--w:0.349"></i></li><li><span class="n"><span>Icon Library</span></span><span class="t">54분</span><i style="--w:0.145"></i></li><li><span class="n"><span>Playground</span></span><span class="t">20분</span><i style="--w:0.054"></i></li></ul></div><div><p class="aw-h">페이지</p><ul><li><span class="n"><span>ㄴ Home / Dashboard</span><em>Sample App</em></span><span class="t">2시간 41분</span><i style="--w:1.000"></i></li><li><span class="n"><span>ㄴ Components / Button</span><em>Design System</em></span><span class="t">1시간 22분</span><i style="--w:0.509"></i></li><li><span class="n"><span>ㄴ Onboarding / Login</span><em>Sample App</em></span><span class="t">58분</span><i style="--w:0.360"></i></li><li><span class="n"><span>ㄴ Landing / Hero</span><em>Marketing Site</em></span><span class="t">47분</span><i style="--w:0.292"></i></li><li><span class="n"><span>ㄴ Settings</span><em>Sample App</em></span><span class="t">31분</span><i style="--w:0.193"></i></li></ul></div></div><div class="aw-foot"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M6 10l4-4M7 6h3v3"/></svg>다른 앱 41회</span><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="3" width="13" height="10" rx="2.2"/><path d="M5.8 3v10"/><path d="M3.1 5.7h1.1M3.1 7.8h1.1M3.1 9.9h1.1" stroke-width="1"/></svg>패널 꺼내기 168회</span><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 18.1H5.9a2.3 2.3 0 0 1-2.3-2.3V4.2a2.3 2.3 0 0 1 2.3-2.3h6.8A2.3 2.3 0 0 1 15 4.2v4.9"/><path d="M6.7 5.9h5.2M6.7 8.6h5.2M6.7 11.3h2.3" stroke-width="1.2"/><circle cx="13.6" cy="14.1" r="2.9"/><path d="m15.8 16.3 2 2"/></svg>페이지 검색 23회</span><span class="lock"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="9" height="7" rx="1.8"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>이 Mac에만</span></div><div class="aw-btns"><span data-hov><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8v8.4M5.3 4.4 8 1.8l2.7 2.6"/><path d="M5.5 6.5H4.2A1.2 1.2 0 0 0 3 7.7v5.1A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2V7.7a1.2 1.2 0 0 0-1.2-1.2h-1.3"/></svg>CSV로 내보내기…</span><span class="del" data-hov><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 4.3h10.4M6.2 4.3V2.9a.8.8 0 0 1 .8-.8h2a.8.8 0 0 1 .8.8v1.4M4.2 4.3l.7 8.6a1.3 1.3 0 0 0 1.3 1.2h3.6a1.3 1.3 0 0 0 1.3-1.2l.7-8.6M6.8 6.6v5M9.2 6.6v5"/></svg>기록 모두 지우기…</span></div></div></div></div>
+        <div class="bigrow" aria-hidden="true"><div class="bigrow-in"><span class="gl big"><span class="bt-lvl"><i style="height:33.3%"></i></span><span class="bt-head"><span class="bt-row"><span>오늘 작업</span></span><b class="bt-n">2<small>시간 </small>40<small>분</small></b></span><span class="bt-foot"><small>쉬지 않고 35분</small></span></span><span class="gl big"><span class="bt-lvl"><i style="height:77.1%"></i></span><span class="bt-head"><span class="bt-row"><span>오늘 작업</span></span><b class="bt-n">6<small>시간 </small>10<small>분</small></b></span><span class="bt-foot"><small class="warn">쉬어 갈 때예요</small></span></span><span class="gl big over"><span class="bt-lvl"><i style="height:100%"></i></span><span class="bt-head"><span class="bt-row"><span>오늘 작업</span></span><b class="bt-n">8<small>시간 </small>30<small>분</small></b></span><span class="bt-foot"><small>오늘은 충분해요</small></span></span></div><p class="mono nc">실제 화면 · 메뉴 막대 패널의 큰 칸</p></div>
       </div>
     </div>
   </div>
@@ -1309,16 +1358,16 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
     <div class="fin-card">
       <!-- the 14 menu bar scenes drift by along the top: the app's own motif, as the closing image -->
       <div class="fin-rail" aria-hidden="true"><div class="fin-track" id="finTrack"></div></div>
-      <h2 class="fin-h">한 줄이면 돼요.</h2>
+      <h2 class="fin-h">한줄로 끝</h2>
       <p class="fin-sub">무료예요. 하루 한 번 새 버전을 확인해 스스로 업데이트해요.</p>
       <div class="hbar fin-bar">
         <code id="brew"><span>$ </span>brew install --cask kjh13242/layerhover/layerhover</code>
         <button class="hb copy2" id="copy" data-copy="brew install --cask kjh13242/layerhover/layerhover">복사</button>
         <a class="hb dl" href="https://github.com/kjh13242/layerhover/releases/latest/download/Layerhover.zip">zip 받기 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.5v8M2.5 6 6 9.5 9.5 6"/></svg></a>
+        <button class="hb send" type="button">Mac으로 보내기 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7.5V1.5M3.5 4 6 1.5 8.5 4M3.8 6H2.5v5h7V6H8.2"/></svg></button>
       </div>
       <div class="fin-notes">
         <div><b>필요한 것</b><p>macOS 13 이상, Figma 데스크톱 앱.</p></div>
-        <div><b>처음 열 때</b><p>시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 손쉬운 사용에서 Layerhover를 켜 주세요.</p></div>
         <div><b>“확인되지 않은 개발자” 경고가 뜨면</b><p>‘그래도 열기’를 누르거나 <code class="cmdline">xattr -dr com.apple.quarantine /Applications/Layerhover.app</code></p></div>
       </div>
     </div>
@@ -1348,25 +1397,38 @@ const LAZY='IntersectionObserver' in window?new IntersectionObserver(es=>es.forE
   el.dataset.seen='1';if(el.dataset.img)el.style.setProperty('--img',el.dataset.img);LAZY.unobserve(el)}),{rootMargin:'600px 0px'}):null;
 // 안전장치: 첫 화면이 다 뜬 뒤 몇 초 지나면 아직 안 받은 띠도 받는다 (보이는지 알려 주지 않는 환경에서도 아이콘이 비지 않게)
 addEventListener('load',()=>setTimeout(()=>document.querySelectorAll('.mk.v:not([data-seen])').forEach(el=>{el.dataset.seen='1';if(el.dataset.img)el.style.setProperty('--img',el.dataset.img);LAZY&&LAZY.unobserve(el)}),4000));
+// 아이콘은 0.125초마다 한 칸씩 넘어간다. 시작 시각을 모두 0.125초 눈금에 맞춰 같은 순간에 넘어가게 하면,
+// 브라우저가 다시 그리는 횟수가 아이콘 수와 상관없이 초당 8번으로 준다 (앱 패널의 아이콘도 한꺼번에 넘어간다).
+// 아이콘마다 다른 장면에서 시작하도록 주는 늦춤도 한 칸(0.125초)의 배수로 맞춘다.
+const STEP=125,lag=(i,s)=>-Math.round(i*s*1000/STEP)*STEP/1000+'s';
+function align(root){if(!root.getAnimations)return;
+  root.getAnimations({subtree:true}).forEach(a=>{if(/^mkv?$/.test(a.animationName))a.ready.then(()=>{if(a.startTime!=null)a.startTime=Math.floor(a.startTime/STEP)*STEP},()=>{})})}
 function paint(el,id){el.dataset.m=id;el.style.setProperty('--n',FR[id]||48);
   if(VEC.has(id)){el.classList.add('v');el.style.backgroundImage='';const u=`url(assets/marks-svg/${id}.svg)`;
     // 벡터 띠는 무거워서 화면 가까이 왔을 때만 받는다 (이미 받은 칸은 바로 바꾼다)
     if(el.dataset.seen||!LAZY){el.style.setProperty('--img',u)}else{el.dataset.img=u;LAZY.observe(el)}}
   else{el.classList.remove('v');el.style.backgroundImage=`url(assets/marks/${id}@2x.png)`}
-  el.style.animationName='none';void el.offsetWidth;el.style.animationName='';}
+  el.style.animationName='none';void el.offsetWidth;el.style.animationName='';if(el.isConnected)align(el)}
 function mark(id,extra=''){const s=document.createElement('span');s.className='mk '+extra;paint(s,id);return s}
 $$('.mk[data-m]').forEach(el=>paint(el,el.dataset.m));
 
 // icon grid
 const grid=$('#iconGrid');
 MARKS.forEach((m,i)=>{const t=document.createElement('div');t.className='ic-t';
-    const k=mark(m[0],'ink');k.style.animationDelay=(-i*0.37)+'s';t.append(k);
+    const k=mark(m[0],'ink');k.style.animationDelay=lag(i,.37);t.append(k);
   const n=document.createElement('span');n.className='nm';n.textContent=m[2];t.append(n);grid.append(t)});
 const finTrack=$('#finTrack');
-if(finTrack){for(let r=0;r<2;r++)MARKS.forEach((m,i)=>{const k=mark(m[0],'ink');k.style.animationDelay=(-i*0.29)+'s';finTrack.append(k)})}
+// 아이콘 i 는 왼쪽에서 i 번째 자리에서 시작한다: 한 바퀴(60초) 가운데 (n-1-i)/n 만큼 지난 때부터 돌린다 (움직임을 끄면 그 자리에 선다)
+if(finTrack){const n=MARKS.length;finTrack.style.setProperty('--n',n);MARKS.forEach((m,i)=>{const it=document.createElement('span');it.className='fin-it';it.style.setProperty('--i',i);
+  it.style.animationDelay=(-(n-1-i)/n*60)+'s';const k=mark(m[0],'ink');k.style.animationDelay=lag(i,.29);it.append(k);finTrack.append(it)})}
 const wx=$('#wx');
-WX.forEach((w,i)=>{const t=document.createElement('div');t.className='ic-t';const k=mark(w[0],'ink');k.style.animationDelay=(-i*0.41)+'s';t.append(k);
+WX.forEach((w,i)=>{const t=document.createElement('div');t.className='ic-t';const k=mark(w[0],'ink');k.style.animationDelay=lag(i,.41);t.append(k);
   const n=document.createElement('span');n.className='nm';n.textContent=w[1];t.append(n);wx.append(t)});
+
+/* ---------- 화면 밖에서는 쉰다 ---------- */
+// 움직이는 아이콘(한 칸씩 넘기며 다시 그린다), 떠다니는 장식, 흐르는 줄, 작은 데모는 화면에 없으면 애니메이션을 빼 둔다 (CSS 의 .zz).
+if('IntersectionObserver' in window){const zz=new IntersectionObserver(es=>es.forEach(e=>{e.target.classList.toggle('zz',!e.isIntersecting);if(e.isIntersecting)align(e.target)}),{rootMargin:'120px 0px'});
+  $$('.deskstage,.icons,.fin-rail,.rv,footer').forEach(el=>zz.observe(el))}
 
 /* ---------- nav ---------- */
 const nav=$('#nav');addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passive:true});
@@ -1375,6 +1437,14 @@ const nav=$('#nav');addEventListener('scroll',()=>nav.classList.toggle('scrolled
 $('#copy').onclick=async e=>{const b=e.currentTarget;const txt='brew install --cask kjh13242/layerhover/layerhover';
   try{await navigator.clipboard.writeText(txt)}catch(_){const r=document.createRange();r.selectNodeContents($('#brew'));getSelection().removeAllRanges();getSelection().addRange(r);document.execCommand('copy')}
   b.textContent='복사됨';b.classList.add('ok');setTimeout(()=>{b.textContent='복사';b.classList.remove('ok')},1600)};
+
+/* ---------- 휴대폰·태블릿: 이 페이지를 Mac으로 보내기 ---------- */
+// 공유 시트(AirDrop, 메시지, 메모, 읽기 목록…)로 페이지 주소를 넘긴다. 공유 시트가 없으면 주소를 복사한다.
+const PAGE_URL=$('link[rel=canonical]').href;
+$$('.send').forEach(b=>{const t0=b.innerHTML;b.onclick=async()=>{
+  if(navigator.share){try{await navigator.share({title:'Layerhover',url:PAGE_URL});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(PAGE_URL)}catch(_){return}
+  b.classList.add('ok');b.textContent='링크 복사됨';setTimeout(()=>{b.classList.remove('ok');b.innerHTML=t0},1600)}});
 
 /* ---------- clock ---------- */
 const days='일월화수목금토';
@@ -1436,9 +1506,11 @@ function placeSel(el){
   requestAnimationFrame(()=>{const fr=frame.getBoundingClientRect(),r=t.getBoundingClientRect();
     if(!fr.width)return;
     selBox=document.createElement('div');selBox.className='selbox';
-    const k=1440/fr.width;
-    selBox.innerHTML=`<i></i><i></i><i></i><i></i><span>${Math.round(r.width*k)} × ${Math.round(r.height*k)}</span>`;
-    Object.assign(selBox.style,{left:(r.left-fr.left)+'px',top:(r.top-fr.top)+'px',width:r.width+'px',height:r.height+'px'});
+    // 페이지를 바꾸는 동안 화면은 살짝 줄었다가(.swap: scale .985) 커진다. 그 사이에 재면 선택 상자가 그만큼 작게 남아
+    // 오른쪽 끝이 내용(설정 화면의 스위치 등)을 가로질렀다. 줄어든 비율로 되돌려 실제 크기로 둔다.
+    const s=fr.width/frame.offsetWidth||1,w=r.width/s,h=r.height/s,k=1440/frame.offsetWidth;
+    selBox.innerHTML=`<i></i><i></i><i></i><i></i><span>${Math.round(w*k)} × ${Math.round(h*k)}</span>`;
+    Object.assign(selBox.style,{left:(r.left-fr.left)/s+'px',top:(r.top-fr.top)/s+'px',width:w+'px',height:h+'px'});
     frame.append(selBox)});
 }
 addEventListener('resize',()=>placeSel(TPL[PAGES[cur].tpl].sel));
@@ -1583,30 +1655,15 @@ desk.addEventListener('click',e=>{if(dd.classList.contains('open')&&!dd.contains
 
 /* ---------- activity log ---------- */
 const act=$('#act');
-const DAYS=[['월',95],['화',130],['수',60],['목',0],['금',0],['토',0],['일',0]];
-const todayIdx=3; // demo "today" = 목
-const FILES=[['Sample App',260],['Design System',140],['그 밖의 작업',45]];
-let liveSec=0,liveT;
-function fmt(m){m=Math.round(m);const h=Math.floor(m/60),r=m%60;return h?(r?`${h}시간 ${r}분`:`${h}시간`):(m?`${r}분`:'1분 미만')}
-function buildAct(){
-  $('#bars').innerHTML=DAYS.map((d,i)=>`<div class="bar${i===todayIdx?' today':''}" data-i="${i}"><span class="tip"></span><span class="stk"><i class="f"></i><i class="o"></i></span><span>${d[0]}</span></div>`).join('');
-  $('#files').innerHTML=FILES.map((f,i)=>`<div class="file${i===0?' live':''}"><span class="nm">${f[0]}</span><span class="t" data-f="${i}"></span><span class="m"><i></i></span></div>`).join('');
-}
-buildAct();
-function showAct(on){
-  act.classList.toggle('open',on);act.setAttribute('aria-hidden',!on);clearInterval(liveT);
-  const bars=$$('.bar',act),fills=$$('.file .m i',act);
-  if(!on){bars.forEach(b=>b.querySelector('.stk').style.height='0');fills.forEach(f=>f.style.width='0');return}
-  liveSec=0;
-  const upd=()=>{const extra=liveSec/60;const vals=DAYS.map((d,i)=>i===todayIdx?160+extra:d[1]);const mx=180;
-    bars.forEach((b,i)=>{const h=Math.max(vals[i]?8:3,vals[i]/mx*86);b.style.setProperty('--h',h+'%');const k=b.querySelector('.stk');k.style.height=h+'%';const fs=vals[i]?0.64:0;k.querySelector('.f').style.height=(fs*100)+'%';k.querySelector('.o').style.height=((vals[i]?1-fs:1)*100)+'%';b.querySelector('.tip').textContent=vals[i]?`${DAYS[i][0]} · ${fmt(vals[i])}`:`${DAYS[i][0]} · 기록 없음`});
-    const fv=FILES.map((f,i)=>i===0?f[1]+extra:f[1]);
-    fills.forEach((f,i)=>f.style.width=(fv[i]/300*100)+'%');
-    $$('.file .t',act).forEach((t,i)=>t.textContent=fmt(fv[i]));
-    const tot=vals.reduce((a,b)=>a+b,0);$('#actTot').textContent=fmt(tot);$('#actFocus').textContent=fmt(tot*0.64);};
-  setTimeout(upd,60);
-  liveT=setInterval(()=>{liveSec+=6;upd()},1000);
-}
+// 작업 기록 창: 실제 앱은 화면 가운데에 창을 띄운다. 데모 화면(desk) 위에 같은 그림(아래 '작업 기록' 구간의 창)을 복제해 띄우고, 화면 크기에 맞춰 통째로 줄인다
+desk.append(act);
+{const src=document.querySelector('.aw-fit .aw');if(src)act.append(src.cloneNode(true))}
+function placeAct(){const a=act.firstElementChild;if(!a)return;const W=desk.clientWidth,H=desk.clientHeight,top=28,z=Math.min(1,(W-32)/700,(H-top-24)/782);
+  a.style.transform=`scale(${z})`;a.style.transformOrigin='0 0';act.style.width=Math.round(700*z)+'px';act.style.height=Math.round(782*z)+'px';
+  act.style.left=Math.round((W-700*z)/2)+'px';act.style.top=Math.round(top+(H-top-782*z)/2)+'px'}
+function showAct(on){if(on)placeAct();act.classList.toggle('open',on);act.setAttribute('aria-hidden',!on)}
+addEventListener('resize',()=>{if(act.classList.contains('open'))placeAct()});
+{const fit=document.querySelector('.aw-fit');if(fit){const size=()=>fit.style.setProperty('--awz',Math.min(1,fit.clientWidth/700));size();if(window.ResizeObserver)new ResizeObserver(size).observe(fit)}}
 
 document.querySelectorAll('.copy2').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy)}catch(e){}
   b.classList.add('ok');b.textContent='복사됨';setTimeout(()=>{b.classList.remove('ok');b.textContent='복사'},1600)});
@@ -1617,11 +1674,22 @@ const CAP={
  pages:['페이지 이동','페이지 이름을 눌러 찾고, ‹ › 로 넘겨요.',17000],
  menu:['메뉴 막대','동그라미는 켜고 끄기, 이름은 자세히.',28500],
  log:['작업 기록','이번 주 작업 시간을 파일별로. 이 Mac에만 저장해요.',12000]};
-let elapsed=0,lastT=performance.now(),paused=RM;
+let paused=RM,timer=null;
 let mode='edge';
+// 진행 고리: 자동 시연이 실제로 돌고 있을 때만 흐른다 (멈춤을 눌렀거나, 방문자가 직접 만지는 중이거나, 데모가 화면 밖이거나, 탭이 가려졌으면 선다).
+// 매 장면 자바스크립트로 그리지 않고 애니메이션 한 쌍(고리의 오른쪽·왼쪽 조각)을 세웠다 이었다 한다. 다 차면 다음 데모로 넘어간다.
+const HALF=[[{transform:'rotate(0deg)'},{transform:'rotate(180deg)',offset:.5},{transform:'rotate(180deg)'}],
+            [{transform:'rotate(0deg)'},{transform:'rotate(0deg)',offset:.5},{transform:'rotate(180deg)'}]];
+function restartTimer(){timer&&timer.forEach(a=>a.cancel());
+  const o={duration:CAP[mode][2],fill:'forwards'},t=timer=[$('#progR').animate(HALF[0],o),$('#progL').animate(HALF[1],o)];
+  t[0].onfinish=()=>{if(timer===t)go(1)};syncTimer()}
+function syncTimer(){if(!timer)return;
+  const run=!paused&&deskVisible&&!document.hidden&&ghost.classList.contains('on');
+  for(const a of timer){if(run&&a.playState==='paused')a.play();else if(!run&&a.playState!=='paused'&&a.playState!=='finished')a.pause()}}
+document.addEventListener('visibilitychange',syncTimer);
 function setMode(m,fromUser){
   mode=m;fig.classList.toggle('m-edge',m==='edge');$$('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.mode===m));
-  $('#capT').textContent=CAP[m][0];$('#capD').textContent=CAP[m][1];elapsed=0;
+  $('#capT').textContent=CAP[m][0];$('#capD').textContent=CAP[m][1];restartTimer();
   $$('#dashes i').forEach((d,k)=>d.classList.toggle('on',MODES[k]===m));
   closePal();openDD(false);showAct(m==='log');clearEdges();
   if(fromUser)userTook(true);else startGhost();
@@ -1630,29 +1698,39 @@ const go=k=>setMode(MODES[(MODES.indexOf(mode)+k+MODES.length)%MODES.length]);
 $('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
 $$('#dashes i').forEach((d,k)=>d.onclick=()=>setMode(MODES[k]));
 const PAUSE_ICO='<rect x="2" y="1.5" width="2.6" height="9" rx=".6"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6"/>',PLAY_ICO='<path d="M3 1.5v9l7.5-4.5z"/>';
-function setPaused(v){paused=v;$('#pp').setAttribute('aria-label',v?'재생':'일시 정지');$('#ppIco').innerHTML=v?PLAY_ICO:PAUSE_ICO}
+function setPaused(v){paused=v;$('#pp').setAttribute('aria-label',v?'재생':'일시 정지');$('#ppIco').innerHTML=v?PLAY_ICO:PAUSE_ICO;syncTimer()}
 $('#pp').onclick=()=>setPaused(!paused);setPaused(paused);
-// the timer runs only while the auto demo is playing (not while the visitor drives it)
-requestAnimationFrame(function tick(now){const dt=now-lastT;lastT=now;
-  if(!paused&&deskVisible&&ghost.classList.contains('on'))elapsed+=dt;
-  const d=CAP[mode][2],k=Math.min(1,elapsed/d);$('#progC').style.strokeDashoffset=119.4*(1-k);
-  if(k>=1)go(1);requestAnimationFrame(tick)});
 
 /* ---------- ghost cursor ---------- */
-const ghost=$('#ghost');let gx=0,gy=0,runId=0,realAt=0,resumeT;
-const CANCEL=Symbol();
-function gset(x,y){gx=x;gy=y;ghost.style.transform=`translate(${x}px,${y}px)`;
-  const d=desk.getBoundingClientRect(),b=fbody.getBoundingClientRect();
+// 보이는 움직임과 판단을 나눈다.
+// 보이는 움직임: 곡선을 8ms마다 짚은 transform 키프레임을 브라우저 애니메이션으로 넘긴다. 합성기가 화면 주사율대로 그려서
+//   120Hz 화면에서는 초당 120장이 된다 (Safari 는 자바스크립트로 매 장면 옮기면 초당 60장에서 멈춘다).
+// 판단(창 끝에 닿았는지, 무엇 위에 있는지): 같은 곡선을 애니메이션의 지금 시각으로 따로 짚는다. 초당 60번이면 충분하다.
+const ghost=$('#ghost'),gring=$('.ring',ghost);let gx=0,gy=0,runId=0,realAt=0,resumeT,glide=null;
+const CANCEL=Symbol(),EASE_CSS='cubic-bezier(.22,1,.36,1)';
+const at=(x,y)=>`translate(${x}px,${y}px)`;
+function sense(x,y){gx=x;gy=y;const d=desk.getBoundingClientRect(),b=fbody.getBoundingClientRect();
   edgeAt(x+d.left-b.left,y+d.top-b.top);ghostHover(x+d.left,y+d.top)}
+// 가던 길을 지금 자리에서 멈춘다 (넘겨받거나 다음 움직임을 시작할 때)
+function halt(){if(!glide)return;const g=glide;glide=null;const[x,y]=g.p(Math.min(1,(g.a.currentTime||0)/g.ms));
+  gx=x;gy=y;ghost.style.transform=at(x,y);g.a.cancel()}
+function gset(x,y){halt();ghost.style.transform=at(x,y);sense(x,y)}
 function ok(id){if(id!==runId)throw CANCEL}
 const sleep=(ms,id)=>new Promise(r=>setTimeout(r,ms)).then(()=>ok(id));
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-function move(x,y,ms,id){const x0=gx,y0=gy,t0=performance.now();
-  return new Promise((res,rej)=>{const f=now=>{if(id!==runId)return rej(CANCEL);const t=Math.min(1,(now-t0)/ms),e=ease(t);
-    // slight arc
-    gset(x0+(x-x0)*e,y0+(y-y0)*e-Math.sin(Math.PI*e)*Math.min(30,Math.abs(x-x0)*.06));t<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)})}
+function move(x,y,ms,id){halt();
+  const x0=gx,y0=gy,arc=Math.min(30,Math.abs(x-x0)*.06);
+  const p=t=>{const e=ease(t);return[x0+(x-x0)*e,y0+(y-y0)*e-Math.sin(Math.PI*e)*arc]};   // slight arc
+  const n=Math.max(2,Math.ceil(ms/8)),kf=[];for(let i=0;i<=n;i++)kf.push({transform:at(...p(i/n))});
+  const a=ghost.animate(kf,{duration:ms,easing:'linear',fill:'forwards'}),g=glide={a,p,ms};
+  return new Promise((res,rej)=>{let last=-1e9;const f=now=>{
+    if(glide!==g||id!==runId)return rej(CANCEL);
+    const t=Math.min(1,(a.currentTime||0)/ms);
+    if(t>=1){glide=null;ghost.style.transform=at(x,y);a.cancel();sense(x,y);return res()}
+    if(now-last>=15){last=now;sense(...p(t))}
+    requestAnimationFrame(f)};requestAnimationFrame(f)})}
 function pt(el,fx=.5,fy=.5){const d=desk.getBoundingClientRect(),r=el.getBoundingClientRect();return[r.left-d.left+r.width*fx,r.top-d.top+r.height*fy]}
-async function click(id){ghost.classList.remove('click');void ghost.offsetWidth;ghost.classList.add('click');await sleep(160,id)}
+async function click(id){gring.animate([{opacity:0,transform:'scale(.4)',easing:EASE_CSS},{opacity:1,offset:.3,easing:EASE_CSS},{opacity:0,transform:'scale(1.5)'}],450);await sleep(160,id)}
 function bodyPt(fx,fy){const d=desk.getBoundingClientRect(),b=fbody.getBoundingClientRect();return[b.left-d.left+b.width*fx,b.top-d.top+b.height*fy]}
 async function typeIn(str,id){$('#caret').hidden=false;const cv=document.createElement("canvas").getContext("2d");cv.font="500 15px Inter";for(const ch of str){palIn.value+=ch;palSel=0;renderPal();$("#caret").style.left=(palIn.offsetLeft+cv.measureText(palIn.value).width+1)+"px";await sleep(170+Math.random()*90,id)}}
 
@@ -1696,19 +1774,21 @@ const SCRIPTS={
  async log(id){
   for(;;){
    await sleep(700,id);
-   for(const b of $$('.bar',act).slice(0,4)){const p=pt(b,.5,.7);await move(p[0],p[1],520,id);await sleep(900,id)}
-   const f=$$('.file',act)[0];let p=pt(f,.3,.5);await move(p[0],p[1],700,id);await sleep(1500,id);
-   const[x,y]=bodyPt(.88,.2);await move(x,y,900,id);await sleep(1800,id);
+   const w=act.firstElementChild;if(!w)return;
+   for(const s of $$('.aw-nav span',w)){const p=pt(s);await move(p[0],p[1],520,id);await sleep(650,id)}
+   let p=pt($$('.aw-rank li',w)[0],.3,.3);await move(p[0],p[1],750,id);await sleep(1300,id);
+   p=pt($('.aw-btns span',w));await move(p[0],p[1],700,id);await sleep(1100,id);
+   const[x,y]=bodyPt(.5,.06);await move(x,y,900,id);await sleep(1600,id);
   }}
 };
-function stopGhost(){runId++;ghost.classList.remove('on');if(ghostHoverEl){ghostHover(-1,-1)}}
+function stopGhost(){runId++;halt();ghost.classList.remove('on');if(ghostHoverEl){ghostHover(-1,-1)}syncTimer()}
 function startGhost(){
   stopGhost();if(!deskVisible)return;
   if(RM&&!TOUCH){return} // reduced motion: no autoplay, the visitor drives
   if(Date.now()-realAt<2500)return;
   const id=runId;
   if(!gx&&!gy){const[x,y]=bodyPt(.7,.7);gset(x,y)}
-  ghost.classList.add('on');
+  ghost.classList.add('on');syncTimer();
   SCRIPTS[mode](id).catch(e=>{if(e!==CANCEL)console.error(e)});
 }
 function userTook(keep){realAt=Date.now();if(ghost.classList.contains('on')){stopGhost();clearEdges();if(!keep&&mode==='pages')closePal()}clearTimeout(resumeT);resumeT=setTimeout(startGhost,TOUCH?5000:6000)}

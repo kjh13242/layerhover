@@ -134,6 +134,56 @@ func runSelfTests() -> Bool {
         check("대체 그림이 있다", MarkLibrary.fallbackImage.isTemplate && broken.still("buddha") === MarkLibrary.fallbackImage)
     } else { check("장면 폴더를 찾는다", false) }
 
+    print("\n움직이는 그림 (Core Animation 으로 옮긴 환영 창·속도 미리보기)")
+    let mid = EdgeDemo.pose(0.5), begin = EdgeDemo.pose(0)
+    check("환영 그림: 한가운데에서는 패널이 다 나오고 포인터가 왼쪽 끝에 있다",
+          mid.panelX == 8 && mid.pointer == CGPoint(x: 8, y: 84) && abs(mid.glow - 0.9) < 1e-9)
+    check("환영 그림: 처음에는 패널이 숨어 있고 끝선이 꺼져 있다", begin.panelX == -122 && begin.glow == 0)
+    let glowKeys = LoopLayerView.samples(period: EdgeDemo.period) { NSNumber(value: EdgeDemo.pose($0 / EdgeDemo.period).glow) }
+    check("키프레임: 초당 240개, 한 바퀴의 처음과 끝을 모두 넣는다",
+          glowKeys.count == 1009 && (glowKeys.first as? NSNumber)?.doubleValue == 0 && (glowKeys.last as? NSNumber)?.doubleValue == 0)
+    let normal = SpeedPreview.Timing(reveal: 1, collapse: 1), opened = SpeedPreview.pose(normal.opened, normal)
+    check("속도 미리보기: 멈춘 장면은 패널이 막 다 나온 때", opened.open == 1 && opened.px <= 0)
+    check("속도 미리보기: '느긋하게'의 한 바퀴는 4.8초", abs(SpeedPreview.Timing(reveal: 2, collapse: 2).total - 4.8) < 1e-9)
+
+    print("\nFigma를 읽는 빠르기")
+    typealias P = ReadPace
+    check("방금 눌렀으면 바쁘게 읽는다", P.choose(structuralAge: 0.5, anyAge: 0.1, inTransition: false) == .busy)
+    check("누른 지 2초가 지나고 마우스만 움직이면 조용히", P.choose(structuralAge: 2.5, anyAge: 0.01, inTransition: false) == .calm)
+    check("입력이 없어도 진행 중인 일이 있으면 바쁘게", P.choose(structuralAge: 500, anyAge: 500, inTransition: true) == .busy)
+    check("30초 넘게 아무 입력이 없으면 자리를 비운 것", P.choose(structuralAge: 100, anyAge: 31, inTransition: false) == .away)
+    check("잠깐 쉬는 것은 자리를 비운 것이 아니다", P.choose(structuralAge: 100, anyAge: 10, inTransition: false) == .calm)
+    check("바쁠 때의 간격은 예전과 같다",
+          P.busy.refresh == 0.7 && P.busy.frames == 0.11 && P.busy.address == 0.2 && P.busy.watch == 0.5
+          && P.busy.layout == 3 && P.busy.agentWalk == 6 && P.busy.rows == 6)
+    let gaps: [(P) -> TimeInterval] = [{ $0.refresh }, { $0.frames }, { $0.address }, { $0.watch }, { $0.layout }, { $0.agentWalk }, { $0.rows }]
+    check("조용할수록 덜 읽는다", gaps.allSatisfy { $0(.busy) < $0(.calm) && $0(.calm) < $0(.away) })
+    check("조용할 때도 키 입력은 0.1초 안에 알아챈다", P.calm.tick <= 0.1 && P.busy.tick <= 0.1)
+    check("확인 주기: 포인터를 볼 때 0.04초, 그 밖에는 0.1초, 자리를 비우면 0.5초",
+          Engine.quickTick == 0.04 && P.busy.tick == 0.1 && P.calm.tick == 0.1 && P.away.tick == 0.5)
+    // 0.04초 확인은 마우스가 감시하는 끝 가까이에서 움직일 때만 켠다 (그 밖에서는 끝으로 달려가는 속도를 잴 일이 없다)
+    typealias W = EdgeWatch
+    check("끝에서 먼 곳의 움직임은 깨우지 않는다", !W.verdict(x: 1500, edges: [0], armed: true, anywhere: false).wake)
+    check("끝에서 400pt 안의 움직임은 깨운다", W.verdict(x: 400, edges: [0], armed: true, anywhere: false).wake
+          && W.verdict(x: 2700, edges: [0, 3008], armed: true, anywhere: false).wake)
+    check("자리를 비운 동안에는 어디서 움직이든 깨운다", W.verdict(x: 1500, edges: [0], armed: true, anywhere: true).wake)
+    check("깨워 달라고 해 두지 않았으면 깨우지 않는다", !W.verdict(x: 100, edges: [0], armed: false, anywhere: true).wake)
+    check("끝에 닿은 것(±9pt)은 따로 알린다", W.verdict(x: 6, edges: [0], armed: false, anywhere: false).near
+          && !W.verdict(x: 12, edges: [0], armed: false, anywhere: false).near)
+    // 엔진이 빠르기를 고르는 데 쓰는 입력: 누르기·끌기·키만 (움직임·스크롤은 구조를 바꾸지 않는다)
+    check("마우스 이동과 스크롤은 구조 입력이 아니다",
+          !Engine.structuralInputs.contains(.mouseMoved) && !Engine.structuralInputs.contains(.scrollWheel)
+          && Engine.structuralInputs.contains(.leftMouseDown) && Engine.structuralInputs.contains(.keyDown))
+    // 누르기·키 없이 Layerhover가 스스로 패널을 접은 뒤: 접힌 것을 바로 알아채야 페이지 버튼이 제때 돌아온다
+    let folding = Pane(element: AXUIElementCreateSystemWide(), frame: .zero, now: 0)
+    folding.defaultDone = true; folding.mode = .expanded
+    check("가만히 있는 화면은 진행 중이 아니다", !folding.inTransition(100) && !folding.needsQuickTick(100))
+    folding.collapseUntil = 101
+    check("접기를 누른 뒤 1초 동안은 매 확인마다 본다", folding.inTransition(100.5) && folding.needsQuickTick(100.5))
+    check("1초가 지나면 조용한 빠르기로 돌아간다", !folding.inTransition(101.5) && !folding.needsQuickTick(101.5))
+    let fresh = Pane(element: AXUIElementCreateSystemWide(), frame: .zero, now: 0)
+    check("처음 본 화면은 기본 상태를 맞출 때까지 0.04초로 본다", fresh.needsQuickTick(100) && fresh.inTransition(100))
+
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0
 }
