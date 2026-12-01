@@ -54,6 +54,8 @@ if(/iPhone|iPad|iPod|Android/.test(navigator.userAgent)||navigator.maxTouchPoint
   --pad-card:var(--sp-5);       /* card inside */
   --pad-bar:var(--sp-4);        /* small bar inside */
   --accent:#1D4DFF; --accent-2:#0F36D6; --accent-soft:#E5EBFF;
+  --title-2:#757575;   /* 제목 둘째 줄: Figma 보조 글자 (Simple Design System gray-500) */
+  --menubar:#2A2A2D;   /* 아이콘 호버 바탕: 어두운 맥 메뉴 막대처럼, 흰 아이콘이 보이게 */
   --sans:"Geist","Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
   --ui:"Inter","Pretendard Variable",-apple-system,sans-serif;
@@ -114,6 +116,23 @@ img{display:block;max-width:100%}
 .p-cat{right:16%;bottom:-140px}
 .p-float{animation:float 7s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-8px)}}
+/* 가장자리 아이콘은 맑은 유리: 밝은 유리 판(--glass)과 같은 색에, 같은 그림을 겹쳐 그림자와 가장자리 빛을 낸다.
+   몸통(.pk-b)은 색만 깐다. 뒤를 흐리지 않는다: 아이콘 뒤는 원래 부드러운 번짐이라 흐려도 달라 보이지 않는다.
+   가장자리 빛(.pk-e)은 같은 그림 두 장을 1px 남짓 어긋나게 빼서(mask-composite) 가는 띠만 남긴다:
+   왼쪽 위는 밝게, 오른쪽 아래는 반쯤, 오른쪽 아래 바깥은 옅은 어두운 선 (SVG 필터로 만들면 사파리의 GPU 프로세스가 50%를 넘게 쓴다).
+   그림자(.pk-sh)는 흐림 한 번. 따로 층(will-change)으로 두면 번짐이 움직일 때마다 화면 합성이 흐림을 다시 해서 10~20%p 더 든다.
+   겹친 그림은 script 가 만들고 paint 가 함께 그린다. 장면 넘김은 align 이 같이 맞춘다 (키프레임 이름 mkv-*). */
+.p-float,.peek .mk.pk-b{position:relative}
+.pk-sh,.peek .mk.pk-e{position:absolute;left:0;top:0;pointer-events:none}
+.pk-sh{filter:blur(12px);transform:translateY(14px);opacity:.16}
+.pk-sh .mk{display:block}
+.peek .mk.v.pk-b{background:var(--glass)}
+.peek .mk.v.pk-tl{-webkit-mask:var(--img) 0px 0px/auto var(--s) no-repeat,var(--img) 1.2px 1.2px/auto var(--s) no-repeat;mask:var(--img) 0px 0px/auto var(--s) no-repeat,var(--img) 1.2px 1.2px/auto var(--s) no-repeat;-webkit-mask-composite:source-out;mask-composite:subtract;background:rgba(255,255,255,.95);animation-name:mkv-tl}
+@keyframes mkv-tl{from{-webkit-mask-position:0px 0px,1.2px 1.2px;mask-position:0px 0px,1.2px 1.2px}to{-webkit-mask-position:calc(var(--n) * var(--s) * -1 + 0px) 0px,calc(var(--n) * var(--s) * -1 + 1.2px) 1.2px;mask-position:calc(var(--n) * var(--s) * -1 + 0px) 0px,calc(var(--n) * var(--s) * -1 + 1.2px) 1.2px}}
+.peek .mk.v.pk-br{-webkit-mask:var(--img) 0px 0px/auto var(--s) no-repeat,var(--img) -1px -1px/auto var(--s) no-repeat;mask:var(--img) 0px 0px/auto var(--s) no-repeat,var(--img) -1px -1px/auto var(--s) no-repeat;-webkit-mask-composite:source-out;mask-composite:subtract;background:rgba(255,255,255,.5);animation-name:mkv-br}
+@keyframes mkv-br{from{-webkit-mask-position:0px 0px,-1px -1px;mask-position:0px 0px,-1px -1px}to{-webkit-mask-position:calc(var(--n) * var(--s) * -1 + 0px) 0px,calc(var(--n) * var(--s) * -1 + -1px) -1px;mask-position:calc(var(--n) * var(--s) * -1 + 0px) 0px,calc(var(--n) * var(--s) * -1 + -1px) -1px}}
+.peek .mk.v.pk-oe{-webkit-mask:var(--img) 1px 1px/auto var(--s) no-repeat,var(--img) 0px 0px/auto var(--s) no-repeat;mask:var(--img) 1px 1px/auto var(--s) no-repeat,var(--img) 0px 0px/auto var(--s) no-repeat;-webkit-mask-composite:source-out;mask-composite:subtract;background:rgba(14,15,18,.16);animation-name:mkv-oe}
+@keyframes mkv-oe{from{-webkit-mask-position:1px 1px,0px 0px;mask-position:1px 1px,0px 0px}to{-webkit-mask-position:calc(var(--n) * var(--s) * -1 + 1px) 1px,calc(var(--n) * var(--s) * -1 + 0px) 0px;mask-position:calc(var(--n) * var(--s) * -1 + 1px) 1px,calc(var(--n) * var(--s) * -1 + 0px) 0px}}
 .mac{position:relative;z-index:1;background:var(--paper);border-radius:14px;box-shadow:0 0 0 1px rgba(14,15,18,.08),0 30px 80px -30px rgba(14,15,18,.35),0 12px 24px -16px rgba(14,15,18,.2);overflow:hidden}
 .mac-bar{height:42px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid var(--line-2);background:#FAFAFB;position:relative}
 .lights{display:flex;gap:8px}
@@ -123,7 +142,7 @@ img{display:block;max-width:100%}
 .mac-title img{width:16px;height:16px;border-radius:4px}
 .mac-body{padding:clamp(40px,7vw,84px) clamp(20px,6vw,72px) clamp(36px,6vw,64px);text-align:center}
 .hero h1{font-size:var(--fs-d);line-height:var(--lh-d);letter-spacing:-.035em;font-weight:700;margin:16px 0 24px}
-.hero h1 span{color:var(--ink-3)}
+.hero h1 span{color:var(--title-2)}
 .lede{max-width:34em;margin:0 auto;color:var(--ink-2);font-size:var(--fs-b);line-height:var(--lh-b)}
 .lede-en{margin-top:8px;font-size:var(--fs-s);line-height:var(--lh-s);color:var(--ink-3)}
 .ctas{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:32px}
@@ -148,7 +167,7 @@ img{display:block;max-width:100%}
 .sec{padding:var(--gap-section) 0;border-top:1px solid var(--line)}
 .sec-head{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;margin-bottom:var(--gap-head)}
 .h2{font-size:var(--fs-t);line-height:var(--lh-t);letter-spacing:-.032em;font-weight:700;text-wrap:balance}
-.h2 span{color:var(--ink-3)}
+.h2 span{color:var(--title-2)}
 .sec-head p{max-width:24em;color:var(--ink-2);font-size:var(--fs-b);line-height:var(--lh-b)}
 .label{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-4)}
 .label b{font-weight:500;color:var(--accent)}
@@ -182,8 +201,8 @@ img{display:block;max-width:100%}
 .hb.copy2{color:var(--ink);background:rgba(255,255,255,.6);border:1px solid rgba(14,15,18,.1)}
 .hb.copy2:hover{border-color:var(--ink-3)}
 .hb.copy2.ok{background:var(--ok);border-color:var(--ok);color:#fff}
-.hb.dl{background:var(--accent);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 8px 16px -8px rgba(29,77,255,.7)}
-.hb.dl:hover{background:var(--accent-2)}
+.hb.dl{background:var(--ink);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 8px 16px -8px rgba(14,15,18,.5)}
+.hb.dl:hover{background:#2B2D33}
 @media (max-width:640px){.hbar{flex-wrap:wrap;border-radius:24px;padding:16px}.hbar code{flex-basis:100%;font-size:var(--fs-m);line-height:var(--lh-m);margin-bottom:8px}.hb{flex:1;justify-content:center}}
 /* demo carousel bar — sits in a paper card like the old tab strip */
 .ctl{position:relative;z-index:1;display:flex;align-items:center;gap:var(--sp-5);margin-top:var(--gap-group);padding:8px 8px 8px 24px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
@@ -222,7 +241,7 @@ img{display:block;max-width:100%}
 .mb .lh{display:flex;align-items:center;gap:4px;height:22px;padding:0 6px;border-radius:5px;transition:background .15s}
 .mb .lh.on,.mb .lh:hover{background:rgba(0,0,0,.1)}
 .mb .lh .tmp{font-size:12.5px;font-weight:500;display:none}
-.mb .lh.wx .tmp{display:inline}
+.mb .lh.wxt .tmp{display:inline}   /* 날씨+온도 상태. .wx 는 날씨 칸의 이름이라 쓰면 그 여백·유리 테두리가 붙는다 */
 .mb svg{display:block}
 .fwrap{padding:22px 26px 26px;position:relative}
 
@@ -559,8 +578,9 @@ img{display:block;max-width:100%}
 .ic-t .nm{font-size:var(--fs-s);line-height:var(--lh-s);font-weight:500}
 .ic-t .en{position:absolute;left:8px;top:8px}
 .ic-t .no{position:absolute;right:8px;top:8px}
-.ic-t:hover{background:var(--accent-soft)}
-.ic-t:hover .mk{filter:url(#f-accent)}
+.ic-t:hover{background:var(--menubar)}
+.ic-t:hover .mk{filter:url(#f-white)}
+.ic-t:hover .nm{color:#fff}
 .wx{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-5);margin-top:var(--gap-group);padding:var(--pad-bar) var(--pad-card);border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .wx .lbl{font-weight:600;font-size:var(--fs-b);line-height:var(--lh-b);margin-right:8px}
 .wx .it{display:flex;align-items:center;gap:8px;font-size:var(--fs-s);line-height:var(--lh-s);color:var(--ink-2)}
@@ -672,6 +692,9 @@ footer .peekrow{display:flex;gap:8px;align-items:center}
 .deskstage .p-wave{left:-128px;bottom:4%}
 .deskstage .p-cat{right:-136px;bottom:0}
 @media (max-width:1100px){.deskstage .p-buddha,.deskstage .p-lotus,.deskstage .p-wave,.deskstage .p-cat{display:none}}
+/* 넓은 화면: 유리 학은 데모 창 위로 다 나오게 둔다 (창의 밝은 메뉴 막대에 잘리면 몸통이 막대에 녹아 보인다).
+   그만큼 올라가면 설치 막대(가운데 720px)와 같은 높이라, 그 왼쪽 12px 바깥에 둔다 */
+@media (min-width:1101px){.deskstage .p-crane{left:calc(50% - 540px);top:-155px}}
 @media (max-width:640px){
   .hero{padding-bottom:var(--sp-8)}
   .deskstage .p-crane{left:4%;top:-72px}.deskstage .p-pagoda{right:4%;top:-72px}
@@ -682,7 +705,7 @@ footer .peekrow{display:flex;gap:8px;align-items:center}
 .mk.v{background:currentColor;color:#000;filter:none!important;-webkit-mask:var(--img) 0 0/auto var(--s) no-repeat;mask:var(--img) 0 0/auto var(--s) no-repeat;animation-name:mkv}
 @keyframes mkv{to{-webkit-mask-position:calc(var(--n) * var(--s) * -1) 0;mask-position:calc(var(--n) * var(--s) * -1) 0}}
 .mk.v.ink{color:var(--ink)} .mk.v.inka{color:var(--accent)} .mk.v.inkw{color:#fff}
-.ic-t:hover .mk.v{color:var(--accent)}
+.ic-t:hover .mk.v{color:#fff}
 
 /* type scale steps down on smaller screens */
 @media (max-width:900px){:root{--gap-section:var(--sp-9);--fs-d:48px;--lh-d:56px;--fs-t:40px;--lh-t:48px}}
@@ -725,7 +748,7 @@ footer{border-top-color:var(--glass-line)}
 .ic-t{background:transparent;border-color:var(--glass-line)}
 .ic-t:nth-child(7n){border-right:0}
 .ic-t:nth-last-child(-n+7){border-bottom:0}
-.ic-t:hover{background:rgba(29,77,255,.07)}
+.ic-t:hover{background:var(--menubar)}
 .wx{border-radius:20px}
 /* privacy: three glass cards */
 .perm{border-top:0;gap:16px}
@@ -1006,13 +1029,14 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
 /* 휴대폰·태블릿(.handheld: head 의 script 가 붙인다)에서는 Mac 앱을 받을 수 없으니, 받기 대신 이 페이지를 Mac으로 보낸다 */
 .send{display:none}
 .handheld .hb.copy2,.handheld .hb.dl,.handheld .nav .get{display:none}
-.handheld .hb.send{display:inline-flex;background:var(--accent);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 8px 16px -8px rgba(29,77,255,.7)}
+.handheld .hb.send{display:inline-flex;background:var(--ink);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 8px 16px -8px rgba(14,15,18,.5)}
 .handheld .nav .send{display:inline-flex;margin-left:var(--sp-3)}
 .send.ok{background:var(--ok)!important;border-color:var(--ok);color:#fff}
 @media (max-width:640px){.handheld .nav .send{margin-left:var(--sp-2)}}
 
 /* 투명도 줄이기·대비 높이기: macOS 처럼 유리를 불투명한 면으로 바꾼다 (흐림도 끈다) */
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .peek .mk.v.pk-b{background:currentColor}.pk-sh,.peek .mk.pk-e{display:none}   /* 투명도를 줄이면 가장자리 아이콘도 유리 대신 검정 */
   :root{--glass:#F8F9FB;--glass-hi:#FFFFFF;--glass-blur:none}
   *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .hbar,.fin-card{background:#F8F9FB}
@@ -1076,7 +1100,7 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 아이콘 때�
 <section class="sec" id="demo">
   <div class="wrap">
     <div class="deskstage">
-    <div class="peek p-crane"><div class="p-float"><div class="mk inka" data-m="crane" style="--s:168px"></div></div></div>
+    <div class="peek p-crane"><div class="p-float"><div class="mk ink" data-m="crane" style="--s:168px"></div></div></div>
     <div class="peek p-pagoda"><div class="p-float" style="animation-delay:-2s"><div class="mk ink" data-m="pagoda" style="--s:160px"></div></div></div>
     <div class="peek p-buddha"><div class="p-float" style="animation-delay:-4s"><div class="mk ink" data-m="surf" style="--s:200px"></div></div></div>
     <div class="peek p-lotus"><div class="p-float" style="animation-delay:-1s"><div class="mk ink" data-m="magnolia" style="--s:176px"></div></div></div>
@@ -1402,7 +1426,7 @@ addEventListener('load',()=>setTimeout(()=>document.querySelectorAll('.mk.v:not(
 // 아이콘마다 다른 장면에서 시작하도록 주는 늦춤도 한 칸(0.125초)의 배수로 맞춘다.
 const STEP=125,lag=(i,s)=>-Math.round(i*s*1000/STEP)*STEP/1000+'s';
 function align(root){if(!root.getAnimations)return;
-  root.getAnimations({subtree:true}).forEach(a=>{if(/^mkv?$/.test(a.animationName))a.ready.then(()=>{if(a.startTime!=null)a.startTime=Math.floor(a.startTime/STEP)*STEP},()=>{})})}
+  root.getAnimations({subtree:true}).forEach(a=>{if(/^mkv?(-(tl|br|oe))?$/.test(a.animationName))a.ready.then(()=>{if(a.startTime!=null)a.startTime=Math.floor(a.startTime/STEP)*STEP},()=>{})})}
 function paint(el,id){el.dataset.m=id;el.style.setProperty('--n',FR[id]||48);
   if(VEC.has(id)){el.classList.add('v');el.style.backgroundImage='';const u=`url(assets/marks-svg/${id}.svg)`;
     // 벡터 띠는 무거워서 화면 가까이 왔을 때만 받는다 (이미 받은 칸은 바로 바꾼다)
@@ -1410,6 +1434,11 @@ function paint(el,id){el.dataset.m=id;el.style.setProperty('--n',FR[id]||48);
   else{el.classList.remove('v');el.style.backgroundImage=`url(assets/marks/${id}@2x.png)`}
   el.style.animationName='none';void el.offsetWidth;el.style.animationName='';if(el.isConnected)align(el)}
 function mark(id,extra=''){const s=document.createElement('span');s.className='mk '+extra;paint(s,id);return s}
+// 가장자리 아이콘(맑은 유리): 같은 그림을 겹친다 — 그림자 · 몸통 · 바깥 선 · 가장자리 빛 둘. 바로 아래 paint 가 함께 그린다
+$$('.peek .mk[data-m]').forEach(b=>{b.classList.add('pk-b');
+  const twin=c=>{const e=b.cloneNode(false);e.classList.remove('pk-b','ink');e.classList.add('pk-e',c);return e};
+  const sh=document.createElement('div'),s=b.cloneNode(false);sh.className='pk-sh';s.classList.remove('pk-b');sh.append(s);
+  b.before(sh);b.after(twin('pk-oe'),twin('pk-tl'),twin('pk-br'))});
 $$('.mk[data-m]').forEach(el=>paint(el,el.dataset.m));
 
 // icon grid
@@ -1602,8 +1631,8 @@ function syncGrid(){$$('button',ddGrid).forEach(b=>b.classList.toggle('on',wxMod
   wxA.classList.toggle('on',wxMode==='icon');wxB.classList.toggle('on',wxMode==='temp');dd.classList.toggle('wxon',wxMode!=='off')}
 let iconOff=false,nmLast=$('#ddNm').textContent;function showNm(n){nmLast=n;$('#ddNm').textContent=iconOff?'숨김':n}
 function setIconShown(show){iconOff=!show;dd.classList.toggle('iconoff',iconOff);lh.classList.toggle('markoff',iconOff);$('#iconBtn').setAttribute('aria-pressed',show);showNm(nmLast)}
-function setMark(id){curMark=id;wxMode='off';lh.classList.remove('wx');syncGrid();paint($('#lhMark'),id);paint($('#ddMark'),id);showNm((MARKS.find(m=>m[0]===id)||[])[2]||'')}
-function setWx(w){wxMode=w;syncGrid();lh.classList.toggle('wx',w==='temp');const m=w==='off'?curMark:'wx-clear';paint($('#lhMark'),m);paint($('#ddMark'),m);showNm(w==='off'?((MARKS.find(x=>x[0]===curMark)||[])[2]||''):w==='temp'?'날씨와 온도':'날씨')}
+function setMark(id){curMark=id;wxMode='off';lh.classList.remove('wxt');syncGrid();paint($('#lhMark'),id);paint($('#ddMark'),id);showNm((MARKS.find(m=>m[0]===id)||[])[2]||'')}
+function setWx(w){wxMode=w;syncGrid();lh.classList.toggle('wxt',w==='temp');const m=w==='off'?curMark:'wx-clear';paint($('#lhMark'),m);paint($('#ddMark'),m);showNm(w==='off'?((MARKS.find(x=>x[0]===curMark)||[])[2]||''):w==='temp'?'날씨와 온도':'날씨')}
 function setRest(on){resting=on;dd.classList.toggle('resting',on);$('#restT').textContent=on?'끔':'켬';syncSeg($('#rvOn'),on?1:0);$('#restBtn').setAttribute('aria-pressed',!on);
  $('#lhMark').classList.toggle('still',on)}
 let detailOpen=null,detailAnim=[];
