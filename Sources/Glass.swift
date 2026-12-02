@@ -82,7 +82,16 @@ struct LiquidGlass<S: Shape>: ViewModifier {
     private var legacy: some View {
         let dark = scheme == .dark
         return ZStack {
-            shape.fill(Color.black.opacity(0.001)).shadow(color: .black.opacity(dark ? 0.35 : 0.14), radius: 8, y: 4)
+            // 그림자: 모양 밖에만 (아래로 5pt, 흐림 8). 모양 자리는 도려내 유리 속을 어둡게 하지 않는다.
+            // (거의 투명한 모양에 .shadow를 걸면 그림자도 그만큼 투명해져 보이지 않았다.)
+            // 시스템 유리를 같은 바탕에서 찍어 잰 바깥 밝기에 맞춘 진하기: 밝은 테마 7%, 어두운 테마 10%
+            ZStack {
+                shape.fill(Color.black).offset(y: 5).blur(radius: 8)
+                shape.fill(Color.black).blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .opacity(dark ? 0.10 : 0.07)
+            .allowsHitTesting(false)
             if renderingOffscreen {
                 shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
             } else {
@@ -104,97 +113,190 @@ extension View {
 
 // MARK: - 유리 두께의 빛 (macOS 13–25)
 
-/// 유리 두께의 빛을 한 번 계산해 그림으로 만든다 (크기·모서리·밝기 테마마다 한 번, 캐시).
-/// 모델 (Liquid Glass 재현 연구들이 수렴한 방식):
-///  1. 모양: iOS 연속 모서리 둥근 사각형의 거리장
-///  2. 가장자리 단면: h(t) = ⁴√(1 − (1 − t)⁴) — 가운데는 평평하고 가장자리에서만 둥글게 내려간다
-///  3. 단면 기울기로 표면 방향(법선)을 구해, 왼쪽 위 빛과 그 반대쪽 약한 빛의 반사, 프레넬(가장자리일수록 밝음)
-///  4. 빨강·초록·파랑마다 기울기를 조금씩 달리해(분산) 테두리에 아주 옅은 무지갯빛
-///  5. 빛 쪽 가장자리에 한 줄 빛(림), 반대쪽 안쪽에 옅은 그림자 — 두께로 읽힌다
+/// 유리 가장자리의 빛을 한 번 계산해 그림 두 장으로 만든다 (크기·모서리·밝기 테마마다 한 번, 캐시).
+/// macOS 26 시스템 유리(regular)를 같은 바탕 위에서 찍어 잰 가장자리 단면에 맞춘다 (2026-12 실측, 정적인 그림이라 굴절은 없다):
+///  1. 모양: SwiftUI가 자르는 것과 같은 윤곽(연속 모서리)에서 잰 거리와 바깥 법선
+///  2. 빛은 위·아래 가장자리에만: 바깥 1pt에 밝은 띠(밝은 테마는 대비도 살짝 줄인다), 그 안쪽 몇 pt에 걸쳐 옅게 사라진다
+///  3. 법선이 가로인 곳(옆, 끝 둥근 부분의 옆)은 빛 없이 테두리 밖 0.5pt에 옅은 회색 실선만 (작은 모양일수록 옅게)
+///  4. 무지갯빛(분산)·빛 쪽/그림자 쪽 구분은 없다 (시스템 유리에 보이지 않는다)
 enum GlassLight {
-    private struct Key: Hashable { let w: Int, h: Int, r: Int, bezel: Int, dark: Bool }
-    private static var cache: [Key: CGImage] = [:]
+    private struct Key: Hashable { let w: Int, h: Int, r: Int, bezel: Int, dark: Bool, continuous: Bool }
+    /// shade: 보통 겹치기 (검은 막 — 테두리 밖 어두운 선, 빛 띠의 대비 줄임) · light: 더하기(plusLighter)로 얹는 빛
+    struct Layers { let shade: CGImage; let light: CGImage }
+    private static var cache: [Key: Layers] = [:]
     static let scale = 2
+    /// 모양 밖으로 그리는 폭 (pt): 테두리 바깥 어두운 선(lineOut)이 여기 들어간다
+    static let pad: CGFloat = 1
+    /// 가장자리 띠 폭 (실측: 128pt 이상 16pt, 64pt 13–14pt)
+    static func bezel(width: CGFloat, height: CGFloat) -> CGFloat { min(16, max(8, 10 + min(width, height) * 0.05)) }
 
-    static func sd(_ px: Double, _ py: Double, _ bx: Double, _ by: Double, _ r: Double) -> Double {
-        let qx = abs(px) - bx + r, qy = abs(py) - by + r
-        let mx = max(qx, 0), my = max(qy, 0)
-        let c = pow(pow(mx, 2.7) + pow(my, 2.7), 1 / 2.7)          // 연속 모서리 (슈퍼타원)
-        return c + min(max(qx, qy), 0) - r
-    }
+    /// 실측 값 (regular 유리, 바탕 = 안쪽 유리 기준): 바깥 1pt 빛 띠 [−1, −0.5]·[−0.5, 0] 의 더하는 밝기(0–255)와 검은 막,
+    /// 그 안쪽으로 사라지는 옅은 빛, 테두리 밖 [0, lineOut] 의 어두운 선 (옆 = 법선이 가로, 위 = 법선이 세로).
+    /// 옆 선은 작은 모양일수록 옅다: 짧은 변 sideSmall pt 이하에서 sideLine.0, sideBig pt 이상에서 sideLine.1
+    /// 빛 띠의 세기는 |법선 y|^liftPow (밝은 테마 2: 법선이 수평에서 45° 기울면 0.5, 30°면 0.25 — 끝 둥근 부분을 따라 감싸 돈다.
+    /// 어두운 테마 2.5: 대각에서 더 빨리 옅어진다)
+    private struct Tone { let lit: (Double, Double), dim: Double, tail: Double, sideLine: (Double, Double), topLine: Double, liftPow: Double }
+    private static let lightTone = Tone(lit: (57, 66), dim: 0.18, tail: 12, sideLine: (0.24, 0.28), topLine: 0.08, liftPow: 2)
+    private static let darkTone = Tone(lit: (33, 46), dim: 0, tail: 10, sideLine: (0.38, 0.52), topLine: 0, liftPow: 2.5)
+    private static let sideSmall = 64.0, sideBig = 128.0, lineOut = 0.5
 
-    static func image(width: CGFloat, height: CGFloat, radius: CGFloat, bezel: CGFloat, dark: Bool) -> CGImage? {
-        let key = Key(w: Int(width.rounded()), h: Int(height.rounded()), r: Int(radius.rounded()), bezel: Int(bezel.rounded()), dark: dark)
+    /// 빛 띠의 대비 줄임(dim)은 빛 띠와 같은 세기로, 그 안쪽으로 사라지는 옅은 빛(tail)은 위·아래에만: |법선 y|^4 (대각에는 거의 없다).
+    /// 바깥 선은 옆에서 위로 갈수록 1 − |법선 y|^3 만큼 옅어진다
+    private static let tailPow = 4.0, linePow = 3.0
+
+    static func images(width: CGFloat, height: CGFloat, radius: CGFloat, bezel: CGFloat, dark: Bool, continuous: Bool) -> Layers? {
+        let key = Key(w: Int(width.rounded()), h: Int(height.rounded()), r: Int(radius.rounded()), bezel: Int(bezel.rounded()),
+                      dark: dark, continuous: continuous)
         if let c = cache[key] { return c }
-        let s = Double(scale)
-        let W = key.w * scale, H = key.h * scale
-        guard W > 0, H > 0, W * H < 4_000_000 else { return nil }
-        var buf = [UInt8](repeating: 0, count: W * H * 4)
-        let bx = Double(key.w) / 2, by = Double(key.h) / 2
-        let r = min(Double(radius), min(bx, by)), bz = max(Double(bezel), 1)
-        let ang = -0.75 * Double.pi                     // 왼쪽 위에서 오는 빛 (화면 좌표, y 아래)
-        let lx = cos(ang), ly = sin(ang)
-        let H1 = norm(lx, ly, 1.6), H2 = norm(-lx, -ly, 1.6)    // 빛과 눈 사이 방향 (빛 z 0.6 + 눈 1)
-        let k = dark ? 0.55 : 1.0
-        // 평평한 가운데에서의 값: 이만큼은 빼서 단면이 끝나는 곳에 경계선이 생기지 않게 한다
-        let flat1 = pow(H1.2, 28), flat2 = pow(H2.2, 28) * 0.25
-        for y in 0..<H {
-            let py = (Double(y) + 0.5) / s - by
-            for x in 0..<W {
-                let px = (Double(x) + 0.5) / s - bx
-                let d = sd(px, py, bx, by, r)
-                if d > 0.5 || d < -bz - 1 { continue }
-                let e = 0.35
-                var gx = sd(px + e, py, bx, by, r) - sd(px - e, py, bx, by, r)
-                var gy = sd(px, py + e, bx, by, r) - sd(px, py - e, bx, by, r)
-                let gl = (gx * gx + gy * gy).squareRoot()
-                if gl > 1e-6 { gx /= gl; gy /= gl }
-                let t = min(max(-d / bz, 0), 1), u = 1 - t
-                let dh = pow(max(1 - pow(u, 4), 1e-3), -0.75) * pow(u, 3)      // 단면 기울기
-                var rgb = [0.0, 0.0, 0.0]
-                for c in 0..<3 {
-                    let sl = min(dh * (0.55 + 0.022 * Double(c)), 8)         // 분산: 파장마다 조금 다른 굴절
-                    let n = norm(gx * sl, gy * sl, 1)
-                    let s1 = max(pow(max(dot(n, H1), 0), 28) - flat1, 0)
-                    let s2 = max(pow(max(dot(n, H2), 0), 28) * 0.25 - flat2, 0)
-                    let fres = 0.96 * pow(1 - n.2, 5)
-                    rgb[c] = (s1 + s2) * 0.85 + fres * 0.3
-                }
-                let facing = gx * lx + gy * ly
-                let rim = exp(min(d, 0) / 0.6) * (0.35 + 0.65 * max(facing, 0))
-                let shade = u * u * max(-facing, 0) * 0.10
-                var a = 0.0
-                for c in 0..<3 { rgb[c] = min((rgb[c] + rim * 0.5) * k, 1); a = max(a, rgb[c]) }
-                a = min(a + shade, 1)
-                let cover = min(max(-d * s + 0.5, 0), 1)       // 가장자리 반 픽셀은 부드럽게
-                let i = (y * W + x) * 4
-                buf[i] = UInt8(rgb[0] * cover * 255); buf[i + 1] = UInt8(rgb[1] * cover * 255)
-                buf[i + 2] = UInt8(rgb[2] * cover * 255); buf[i + 3] = UInt8(a * cover * 255)
+        let s = Double(scale), pd = Double(pad)
+        let W = (key.w + 2 * Int(pad)) * scale, H = (key.h + 2 * Int(pad)) * scale
+        guard key.w > 0, key.h > 0, W * H < 4_000_000 else { return nil }
+        let tone = dark ? darkTone : lightTone
+        let sizeT = min(max((Double(min(key.w, key.h)) - sideSmall) / (sideBig - sideSmall), 0), 1)
+        let sideLine = tone.sideLine.0 + (tone.sideLine.1 - tone.sideLine.0) * sizeT
+        let fall = max(Double(key.bezel), 1) / 11              // 안쪽 옅은 빛이 사라지는 길이 (16pt 띠 → 1.45pt)
+        let reach = 1 + fall * 3.6                              // 이보다 안쪽은 0
+        // 모양의 실제 윤곽 (SwiftUI가 자르는 것과 같은 곡선)을 꺾은선으로
+        let bw = Double(key.w), bh = Double(key.h)
+        let path = RoundedRectangle(cornerRadius: CGFloat(min(Double(key.r), min(bw, bh) / 2)), style: continuous ? .continuous : .circular)
+            .path(in: CGRect(x: 0, y: 0, width: bw, height: bh))
+        var pts: [(Double, Double)] = []
+        var cur = (0.0, 0.0)
+        func add(_ p: (Double, Double)) {
+            if let l = pts.last, abs(l.0 - p.0) + abs(l.1 - p.1) < 1e-6 { return }
+            pts.append(p)
+        }
+        path.forEach { e in
+            switch e {
+            case .move(let a): cur = (a.x, a.y); add(cur)
+            case .line(let a): cur = (a.x, a.y); add(cur)
+            case .quadCurve(let a, let c):
+                for i in 1...16 { let t = Double(i) / 16, u = 1 - t
+                    add((u * u * cur.0 + 2 * u * t * c.x + t * t * a.x, u * u * cur.1 + 2 * u * t * c.y + t * t * a.y)) }
+                cur = (a.x, a.y)
+            case .curve(let a, let c1, let c2):
+                for i in 1...16 { let t = Double(i) / 16, u = 1 - t
+                    add((u * u * u * cur.0 + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * a.x,
+                         u * u * u * cur.1 + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * a.y)) }
+                cur = (a.x, a.y)
+            case .closeSubpath: break
             }
         }
-        guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
-              let ctx = CGContext(data: &buf, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let img = ctx.makeImage() else { return nil }
-        cache[key] = img
-        return img
+        if let f = pts.first, let l = pts.last, abs(f.0 - l.0) + abs(f.1 - l.1) < 1e-6 { pts.removeLast() }
+        let n = pts.count
+        guard n >= 3 else { return nil }
+        // 모서리 곡선이 상자 변에서 떨어져 있는 범위 (각 변을 따라 잰 길이, 연속 모서리는 반지름의 약 1.53배).
+        // 이 범위 밖에서는 윤곽이 상자의 곧은 변이라, 상자 변까지 거리가 곧 윤곽까지 거리다.
+        var cornerReach = 0.0
+        for p in pts {
+            let ex = min(p.0, bw - p.0), ey = min(p.1, bh - p.1)
+            if min(ex, ey) > 0.01 { cornerReach = max(cornerReach, max(ex, ey)) }
+        }
+        let cornerZone = cornerReach + reach + 0.5
+        // 선분마다 바깥 법선, 꼭짓점마다 이웃 선분 법선의 평균 (법선이 선분 사이에서 매끄럽게 이어지도록)
+        let cx = bw / 2, cy = bh / 2
+        var segN = [(Double, Double)](repeating: (0, 0), count: n)
+        for i in 0..<n {
+            let a = pts[i], b = pts[(i + 1) % n]
+            let dx = b.0 - a.0, dy = b.1 - a.1, l = max((dx * dx + dy * dy).squareRoot(), 1e-9)
+            var nx = dy / l, ny = -dx / l
+            if nx * ((a.0 + b.0) / 2 - cx) + ny * ((a.1 + b.1) / 2 - cy) < 0 { nx = -nx; ny = -ny }
+            segN[i] = (nx, ny)
+        }
+        var vtxN = [(Double, Double)](repeating: (0, 0), count: n)
+        for i in 0..<n {
+            let p = segN[(i + n - 1) % n], q = segN[i]
+            let x = p.0 + q.0, y = p.1 + q.1, l = max((x * x + y * y).squareRoot(), 1e-9)
+            vtxN[i] = (x / l, y / l)
+        }
+        // 픽셀 하나가 띠 [lo, hi] 를 덮는 몫 (픽셀 폭 = 1/scale pt, 법선 방향 상자 필터)
+        let hp = 0.5 / s
+        func cov(_ d: Double, _ lo: Double, _ hi: Double) -> Double { min(max((min(hi, d + hp) - max(lo, d - hp)) / (2 * hp), 0), 1) }
+        // 선분을 칸(한 변 = 띠 깊이보다 넓게)에 나눠 담아, 픽셀마다 주변 3×3 칸의 선분만 본다
+        let cell = reach + 1.5
+        let gw = Int((bw + 2 * pd) / cell) + 1, gh = Int((bh + 2 * pd) / cell) + 1
+        var grid = [[Int]](repeating: [], count: gw * gh)
+        for i in 0..<n {
+            let a = pts[i], b = pts[(i + 1) % n]
+            let x0 = Int((min(a.0, b.0) + pd) / cell), x1 = Int((max(a.0, b.0) + pd) / cell)
+            let y0 = Int((min(a.1, b.1) + pd) / cell), y1 = Int((max(a.1, b.1) + pd) / cell)
+            for gy in max(y0, 0)...min(y1, gh - 1) { for gx in max(x0, 0)...min(x1, gw - 1) { grid[gy * gw + gx].append(i) } }
+        }
+        var shade = [UInt8](repeating: 0, count: W * H * 4), light = [UInt8](repeating: 0, count: W * H * 4)
+        for y in 0..<H {
+            let py = (Double(y) + 0.5) / s - pd
+            let ey = min(py, bh - py)                           // 위·아래 상자 변까지 거리
+            for x in 0..<W {
+                let px = (Double(x) + 0.5) / s - pd
+                let ex = min(px, bw - px)
+                // 띠보다 안쪽이면 건너뛴다. 모서리 곡선 근처(두 방향 모두 곡선 범위 안)는 상자 변까지 거리가
+                // 윤곽까지 거리보다 멀 수 있어 건너뛰지 않는다 (그러면 모서리 대각선에서 빛과 선이 끊긴다).
+                if min(ey, ex) > reach + 0.5 && !(ex < cornerZone && ey < cornerZone) { continue }
+                // 가장 가까운 선분
+                var best = Double.infinity, bi = 0, bt = 0.0
+                let cx0 = Int((px + pd) / cell), cy0 = Int((py + pd) / cell)
+                for gy in max(cy0 - 1, 0)...min(cy0 + 1, gh - 1) { for gx in max(cx0 - 1, 0)...min(cx0 + 1, gw - 1) {
+                    for i in grid[gy * gw + gx] {
+                        let a = pts[i], b = pts[(i + 1) % n]
+                        let dx = b.0 - a.0, dy = b.1 - a.1
+                        let t = min(max(((px - a.0) * dx + (py - a.1) * dy) / max(dx * dx + dy * dy, 1e-12), 0), 1)
+                        let qx = a.0 + dx * t - px, qy = a.1 + dy * t - py
+                        let dd = qx * qx + qy * qy
+                        if dd < best { best = dd; bi = i; bt = t }
+                    }
+                } }
+                if !best.isFinite { continue }
+                let n0 = vtxN[bi], n1 = vtxN[(bi + 1) % n]
+                var nx = n0.0 + (n1.0 - n0.0) * bt, ny = n0.1 + (n1.1 - n0.1) * bt
+                let nl = max((nx * nx + ny * ny).squareRoot(), 1e-9); nx /= nl; ny /= nl
+                let a = pts[bi], b = pts[(bi + 1) % n]
+                let qx = a.0 + (b.0 - a.0) * bt, qy = a.1 + (b.1 - a.1) * bt
+                let side = (px - qx) * segN[bi].0 + (py - qy) * segN[bi].1
+                let d = side >= 0 ? best.squareRoot() : -best.squareRoot()
+                if d > lineOut + hp || d < -reach { continue }
+                // 빛은 위·아래 가장자리에만 (법선이 세로일수록), 옆(법선이 가로)에는 바깥 어두운 선만
+                let v = abs(ny), vp = pow(v, tone.liftPow), vt = pow(v, tailPow)
+                let line = tone.topLine + (sideLine - tone.topLine) * (1 - pow(v, linePow))
+                let alpha = vp * tone.dim * cov(d, -1, 0) + line * cov(d, 0, lineOut)
+                let add = vp * (tone.lit.0 * cov(d, -1, -0.5) + tone.lit.1 * cov(d, -0.5, 0))
+                          + vt * tone.tail * exp((min(d, -1) + 1) / fall) * cov(d, -.infinity, -1)
+                let i = (y * W + x) * 4
+                shade[i + 3] = UInt8(min(max(alpha, 0), 1) * 255 + 0.5)
+                let l = UInt8(min(max(add, 0), 255) + 0.5)
+                light[i] = l; light[i + 1] = l; light[i + 2] = l; light[i + 3] = l
+            }
+        }
+        func make(_ buf: inout [UInt8]) -> CGImage? {
+            guard let cs = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(data: &buf, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            return ctx.makeImage()
+        }
+        guard let si = make(&shade), let li = make(&light) else { return nil }
+        let layers = Layers(shade: si, light: li)
+        cache[key] = layers
+        return layers
     }
-    private static func norm(_ x: Double, _ y: Double, _ z: Double) -> (Double, Double, Double) {
-        let l = (x * x + y * y + z * z).squareRoot(); return (x / l, y / l, z / l)
-    }
-    private static func dot(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double { a.0 * b.0 + a.1 * b.1 + a.2 * b.2 }
 }
 
-/// 유리 조각 위에 얹는 빛 한 겹. 모양에서 모서리 반지름을 읽어 같은 곡선으로 그린다.
+/// 유리 조각 위에 얹는 빛 두 겹. 모양에서 모서리 반지름·곡선 종류를 읽어 같은 윤곽으로 그리고,
+/// 테두리 밖 어두운 선이 들어가도록 모양보다 사방 GlassLight.pad 만큼 크게 그린다.
 struct GlassLightView<S: Shape>: View {
     let shape: S
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         GeometryReader { g in
             let r = GlassLightView.radius(of: shape, in: g.size)
-            if let img = GlassLight.image(width: g.size.width, height: g.size.height, radius: r,
-                                          bezel: min(14, max(6, min(g.size.width, g.size.height) * 0.22)), dark: scheme == .dark) {
-                Image(decorative: img, scale: CGFloat(GlassLight.scale)).resizable()
+            if let l = GlassLight.images(width: g.size.width, height: g.size.height, radius: r,
+                                         bezel: GlassLight.bezel(width: g.size.width, height: g.size.height),
+                                         dark: scheme == .dark, continuous: GlassLightView.continuous(shape)) {
+                let p = GlassLight.pad
+                ZStack {
+                    Image(decorative: l.shade, scale: CGFloat(GlassLight.scale)).resizable()
+                    Image(decorative: l.light, scale: CGFloat(GlassLight.scale)).resizable().blendMode(.plusLighter)
+                }
+                .frame(width: g.size.width + 2 * p, height: g.size.height + 2 * p)
+                .position(x: g.size.width / 2, y: g.size.height / 2)
             }
         }
         .allowsHitTesting(false)
@@ -205,6 +307,12 @@ struct GlassLightView<S: Shape>: View {
         if shape is Capsule { return min(size.width, size.height) / 2 }
         if shape is Circle { return min(size.width, size.height) / 2 }
         return 0
+    }
+    /// 연속 모서리(.continuous)인가: SwiftUI 기본 Capsule()과 .continuous 둥근 사각형은 원호가 아니다
+    static func continuous(_ shape: S) -> Bool {
+        if let rr = shape as? RoundedRectangle { return rr.style == .continuous }
+        if let c = shape as? Capsule { return c.style == .continuous }
+        return false
     }
 }
 

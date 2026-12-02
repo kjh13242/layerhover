@@ -54,7 +54,7 @@ if(/iPhone|iPad|iPod|Android/.test(navigator.userAgent)||navigator.maxTouchPoint
   --pad-card:var(--sp-5);       /* card inside */
   --pad-bar:var(--sp-4);        /* small bar inside */
   --accent:#1D4DFF; --accent-2:#0F36D6; --accent-soft:#E5EBFF;
-  --title-2:#757575;   /* 제목 둘째 줄: Figma 보조 글자 (Simple Design System gray-500) */
+  --title-2:#939CA5;   /* 제목 둘째 줄: 맑고 가벼운 차가운 회색. 레퍼런스의 #9BA2A6 을 뒤의 파란 빛에 맞춰 조금 진하고 푸르게 */
   --menubar:#2A2A2D;   /* 아이콘 호버 바탕: 어두운 맥 메뉴 막대처럼, 흰 아이콘이 보이게 */
   --sans:"Geist","Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
@@ -142,7 +142,13 @@ img{display:block;max-width:100%}
 .mac-title img{width:16px;height:16px;border-radius:4px}
 .mac-body{padding:clamp(40px,7vw,84px) clamp(20px,6vw,72px) clamp(36px,6vw,64px);text-align:center}
 .hero h1{font-size:var(--fs-d);line-height:var(--lh-d);letter-spacing:-.035em;font-weight:700;margin:16px 0 24px}
-.hero h1 span{color:var(--title-2)}
+/* 첫 화면 제목 둘째 줄은 유리 글자: 가장자리 아이콘과 같은 짜임 (반투명 흰 채움 · 위쪽 빛 · 오른쪽 아래 옅은 선 · 부드러운 그림자).
+   글자 테두리(-webkit-text-stroke)는 쓰지 않는다: 가변 글꼴은 획이 겹친 자리의 윤곽선까지 그려서 글자 안에 선이 생긴다.
+   가장자리는 그림자(drop-shadow)로만 낸다. 뒤를 흐리지 않는다 (글자 뒤는 부드러운 번짐이라 흐려도 달라 보이지 않는다).
+   밝은 바탕(오른쪽)에서도 읽히게 오른쪽 아래 선(.26)과 가까운 그림자를 둔다 — 사파리는 옅은 값이면 글자가 거의 사라진다. */
+.hero h1 span{display:inline-block;color:transparent;background:linear-gradient(180deg,rgba(255,255,255,.99),rgba(255,255,255,.8));
+  -webkit-background-clip:text;background-clip:text;
+  filter:drop-shadow(0 -1px 0 rgba(255,255,255,.95)) drop-shadow(1px 1px 0 rgba(14,15,18,.26)) drop-shadow(0 3px 5px rgba(14,15,18,.16)) drop-shadow(0 14px 18px rgba(14,15,18,.12))}
 .lede{max-width:34em;margin:0 auto;color:var(--ink-2);font-size:var(--fs-b);line-height:var(--lh-b)}
 .lede-en{margin-top:8px;font-size:var(--fs-s);line-height:var(--lh-s);color:var(--ink-3)}
 .ctas{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:32px}
@@ -1031,8 +1037,38 @@ html{overflow-x:clip}   /* 창 바깥으로 살짝 걸친 장식 Icons 때문에
 .send.ok{background:var(--ok)!important;border-color:var(--ok);color:#fff}
 @media (max-width:640px){.handheld .nav .send{margin-left:var(--sp-2)}}
 
+/* 리퀴드 글래스 (아래 script 가 html 에 .lglass / .lglass-lens 를, 유리마다 data-lg="번호" 를 붙이고 그 번호의 --lg-* 값을 규칙으로 만든다.
+   ?lg=0 이면 붙이지 않아 위의 예전 유리 그대로).
+   --lg-bf: 뒤 흐림·렌즈 필터, --lg-bg: 렌즈를 못 쓰는 곳의 밝기 근사 색, --lg-bf0·--lg-bg0: 렌즈 없는 같은 유리, --lg-sh: 그림자,
+   가장자리 빛 그림(::after)은 그 규칙이 바로 넣는다. --lg-m: 그 그림이 칸 밖으로 나가는 폭.
+   흐린 층에는 will-change 를 쓰지 않는다 (화면 합성이 10~20%p 더 든다) */
+@property --g-film{syntax:'<color>';inherits:false;initial-value:rgba(54,54,56,.43)}   /* 칸 막 색이 마우스를 올릴 때 부드럽게 바뀌도록 (물려주지 않는다: 바뀌는 동안 칸 안 글자·그림까지 매 장면 다시 계산하지 않게) */
+:where(.lglass) .dd .gl,:where(.lglass) .sheet,:where(.lglass) .bigrow .gl{--g-film:rgba(0,0,0,.35)}   /* 앱과 같은 검은 막 35% (clear 유리 위) */
+.lglass .dd .gl:hover,.lglass .dd .gl.ghov{--g-film:rgba(44,44,48,.33)}
+.lglass .hbar[data-lg],.lglass .etip[data-lg],.lglass .dd .gl[data-lg],.lglass .sheet[data-lg],.lglass .bigrow .gl[data-lg]{isolation:isolate;
+  -webkit-backdrop-filter:var(--lg-bf);backdrop-filter:var(--lg-bf);box-shadow:var(--lg-sh)}
+.lglass .hbar[data-lg],.lglass .etip[data-lg]{background:var(--lg-bg);border-color:transparent}
+.lglass .etip[data-lg]{box-shadow:var(--lg-sh),0 0 24px -4px rgba(29,77,255,.45);   /* 끝 안내의 파란 번짐은 유리가 아니라 안내라서 남긴다 */
+  background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)),var(--lg-bg)}   /* 어두운 캔버스 위 밝은 유리는 실측대로면 회색(147)이라 눈에 덜 띈다: 흰 막을 한 겹 더해 안내로 읽히게 */
+.lglass .dd .gl[data-lg],.lglass .sheet[data-lg],.lglass .bigrow .gl[data-lg]{background:linear-gradient(var(--g-film),var(--g-film)),var(--lg-bg);transition:background .15s,--g-film .15s}
+.lglass-lens .dd .gl[data-lg],.lglass-lens .sheet[data-lg],.lglass-lens .bigrow .gl[data-lg]{background:var(--g-film)}   /* 크롬은 밝기를 필터가 맡아 아래 색이 없다: 막 한 겹만 (마우스를 올려 바뀔 때 그리기가 싸다) */
+.lglass .hbar[data-lg]::after,.lglass .etip[data-lg]::after,.lglass .dd .gl[data-lg]::after,.lglass .sheet[data-lg]::after,.lglass .bigrow .gl[data-lg]::after{content:"";position:absolute;
+  inset:calc(var(--lg-m) * -1);padding:0;border-radius:0;background:none 0 0/100% 100% no-repeat;-webkit-mask:none;mask:none;pointer-events:none;z-index:2}
+.lglass .hbar[data-lg]::after,.lglass .etip[data-lg]::after{z-index:-1}   /* 막대의 단추·글자 아래 (유리 위) */
+/* 패널이 열리고 닫힐 때: 패널 전체(.dd)의 투명도를 바꾸면 그 동안 유리가 패널 안만 보게 되어(뒤 화면을 못 읽는다) 흐림·렌즈가 꺼졌다가
+   다 열린 뒤에 툭 켜진다. 그래서 패널은 늘 불투명하게 두고, 유리 칸마다 투명도를 바꾼다 (움직임·크기 변화는 그대로 .dd 에서) */
+.lglass .dd{opacity:1}
+.lglass .dd:not(.open) .gl,.lglass .dd:not(.open) .sheet{opacity:0;visibility:hidden}   /* 다 사라진 뒤에는 그리지 않는다 (닫힌 패널의 흐림 비용 0) */
+.lglass .dd .gl[data-lg]{transition:background .15s,--g-film .15s,opacity .2s,visibility 0s}
+.lglass .dd:not(.open) .gl[data-lg]{transition:background .15s,--g-film .15s,opacity .2s,visibility 0s .2s}
+/* 세부 화면이 칸 자리에서 커지고 줄어드는 동안(.lg-morph, script 의 setDetail): 크롬은 SVG 필터를 둥근 잘라 내기 밖 네모까지 그려
+   모서리에 밝은 네모가 비친다. 그동안만 렌즈 없는 유리(사파리와 같은 값)로 두고, 끝 자리에 있는 가장자리 빛은 숨긴다 */
+.lglass .sheet.lg-morph[data-lg]{-webkit-backdrop-filter:var(--lg-bf0);backdrop-filter:var(--lg-bf0);background:linear-gradient(var(--g-film),var(--g-film)),var(--lg-bg0)}
+.lglass .sheet.lg-morph[data-lg]::after{visibility:hidden}
 /* 투명도 줄이기·대비 높이기: macOS 처럼 유리를 불투명한 면으로 바꾼다 (흐림도 끈다) */
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .hero h1 span{color:var(--title-2);background:none;-webkit-background-clip:border-box;background-clip:border-box;filter:none}   /* 유리 글자 대신 진한 회색 */
+  :root{--title-2:#6B7480}   /* 대비를 높이면 제목 둘째 줄도 진하게 (바탕 위 4.2:1) */
   .peek .mk.v.pk-b{background:currentColor}.pk-sh,.peek .mk.pk-e{display:none}   /* 투명도를 줄이면 가장자리 아이콘도 유리 대신 검정 */
   :root{--glass:#F8F9FB;--glass-hi:#FFFFFF;--glass-blur:none}
   *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -1639,6 +1675,7 @@ const sheetOf=k=>k==='icon'?$('#ccSheet'):$('#ccReveal'),tileOf=k=>k==='icon'?$(
 function setDetail(d,instant){
   if(d===true)d='icon';const to=d||null,from=detailOpen;if(to===from)return;
   detailAnim.forEach(a=>a.cancel());detailAnim=[];detailOpen=to;
+  $$('.sheet.lg-morph').forEach(s=>s.classList.remove('lg-morph'));   // 커지는 동안 표시(리퀴드 글래스가 렌즈를 잠깐 끈다)
   const grid=$('#ccMain'),k=to||from,sh=sheetOf(k),tile=tileOf(k);
   const show=()=>{dd.classList.toggle('detail',to==='icon');dd.classList.toggle('rdetail',to==='reveal')};
   const still=instant||!dd.classList.contains('open')||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1650,16 +1687,17 @@ function setDetail(d,instant){
   const t=(tr.top-sr.top)/z,l=(tr.left-sr.left)/z,r=(sr.right-tr.right)/z,b=(sr.bottom-tr.bottom)/z,rad=tr.height/2/z;
   const tileClip=`inset(${t}px ${r}px ${b}px ${l}px round ${rad}px)`,fullClip='inset(0px 0px 0px 0px round 26px)';
   const kids=[...sh.children],opt=ms=>({duration:ms,easing:to?EASE_OPEN:EASE_CLOSE,fill:'both'});
+  sh.classList.add('lg-morph');
   if(to){
     detailAnim.push(sh.animate([{clipPath:tileClip,opacity:0},{opacity:1,offset:.15},{clipPath:fullClip,opacity:1}],opt(420)));
     kids.forEach(c=>detailAnim.push(c.animate([{opacity:0},{opacity:0,offset:.2},{opacity:1,offset:.7},{opacity:1}],opt(420))));
     const g=grid.animate([{opacity:1},{opacity:0,offset:.3},{opacity:0}],opt(420));detailAnim.push(g);
-    g.onfinish=()=>{if(detailOpen===to){dd.classList.add('dopen');detailAnim.forEach(a=>a.cancel());detailAnim=[]}};
+    g.onfinish=()=>{if(detailOpen===to){sh.classList.remove('lg-morph');dd.classList.add('dopen');detailAnim.forEach(a=>a.cancel());detailAnim=[]}};
   }else{
     detailAnim.push(sh.animate([{clipPath:fullClip,opacity:1},{opacity:1,offset:.85},{clipPath:tileClip,opacity:0}],opt(380)));
     kids.forEach(c=>detailAnim.push(c.animate([{opacity:1},{opacity:1,offset:.3},{opacity:0,offset:.8},{opacity:0}],opt(380))));
     const g=grid.animate([{opacity:0},{opacity:0,offset:.7},{opacity:1}],opt(380));detailAnim.push(g);
-    g.onfinish=()=>{if(detailOpen===null){show();detailAnim.forEach(a=>a.cancel());detailAnim=[]}};
+    g.onfinish=()=>{if(detailOpen===null){sh.classList.remove('lg-morph');show();detailAnim.forEach(a=>a.cancel());detailAnim=[]}};
   }
 }
 function syncSeg(g,k){$$('i',g).forEach((x,n)=>x.classList.toggle('on',n===k))}
@@ -1848,6 +1886,281 @@ desk.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;userTo
 });
 
 setMode(CAP[new URLSearchParams(location.search).get('mode')]?new URLSearchParams(location.search).get('mode'):'edge');
+})();
+</script>
+<script>
+/* 리퀴드 글래스 — macOS 27 시스템 유리(SwiftUI glassEffect)를 같은 바탕 위에서 찍어 잰 값으로 그린다.
+   ?lg=0 을 붙이면 끈다 (예전 유리, 비교용). 투명도 줄이기·대비 높이기를 켜면 쓰지 않는다 (아래 불투명한 면이 그대로).
+   칸 크기(가로·세로·모서리·화면 배율)마다 지도를 한 번만 만든다: 굴절 지도(빨강·초록 = 옮길 방향)와 베일 지도(밝기·덮임), 가장자리 그림.
+   크기가 바뀔 때만(잠깐 기다렸다가) 다시 만든다. 매 장면 계산하지 않는다. 만들기는 브라우저가 한가할 때 몇 ms 씩 끊어서
+   (지도 한 장도 줄 단위로 나눠 이어 만든다: 긴 작업으로 화면을 붙잡지 않는다), 숨어 있는 세부 화면도 미리 만들어 둔다.
+   가장자리는 시스템 캡처에서 잰 표(lg-edge-final)를 줄인 것: 깊이 d(pt, 안쪽이 음수)별 굴절 단면, 법선 각도(위아래 0° ~ 옆 90°)별
+   베일(바탕 x → 이득·x + 오프셋: 안쪽 1~1.4pt 의 흰 띠, 바깥 0.1~0.4pt 의 어두운 윤곽선). 크기는 기준 모양에 대한 배율 k 로 늘여 읽는다.
+   깊이는 시스템 윤곽(연속 모서리: 직선→호 이음매 근처에서 원호보다 안으로 들어간 선)으로부터 잰다. 그 사이 틈은 유리가 덮지 않는다.
+   - 크롬 계열: backdrop-filter 에 SVG 필터(url)를 건다 → 가장자리 렌즈(가운데 쪽으로 당겨 비침, 화소 안 네 점을 옮겨 평균: 계단·얼룩 없음)
+     + 잰 흐림·채도·밝기 표 + 안쪽 베일(곱하고 더하기) + 덮임(이음매의 틈). 유리 밖 윤곽선은 칸 밖이라 그림(::after)으로.
+     단 첫 화면·끝 설치 막대(.hbar)는 렌즈 없이 (아래 사파리와 같은 길): 뒤의 색 번짐(.aura)이 늘 움직여 필터가 매 장면 다시 돌고,
+     그 비용(렌더러·GPU 각 10%p 넘게)에 비해 렌즈는 막대 양 끝에서만 보인다
+   - 사파리·파이어폭스: backdrop-filter 에 url 을 못 쓴다 → 렌즈 없이 같은 흐림·채도 + 밝기 표를 한 겹 색으로 근사,
+     베일 전체(안쪽 흰 띠·바깥 윤곽선)는 그림 한 장(::after)을 얹어 근사 (얹기로는 대비를 키울 수 없어 그 부분만 약하다).
+     (WebKit 에서는 HTML 요소에 SVG 필터를 걸지 않는다: 화면 합성 비용이 크게 오른다)
+   어떤 유리인가: 첫 화면 막대·끝 안내 = regular(밝은 테마). 메뉴 막대 패널 칸 = 앱(Glass.swift)과 같이 clear(어두운 테마) 위에 검은 막 35%,
+   그 뒤 바탕은 앱의 PanelHalo 처럼 반경 6 으로 흐리고 채도 1.8. regular 만 잰 그림자. */
+(()=>{
+'use strict';
+if(new URLSearchParams(location.search).get('lg')==='0')return;
+const P={"lc":[0,25.12,50.25,46.99,43.73,41.42,39.11,37.27,35.44,33.89,32.42,31.02,29.71,28.46,27.26,26.12,25.04,24.02,23.05,22.11,21.21,20.34,19.51,18.7,17.92,17.18,16.46,15.77,15.09,14.44,13.81,13.2,12.61,12.03,11.46,10.92,10.4,9.9,9.42,8.94,8.49,8.04,7.61,7.2,6.79,6.4,6.04,5.69,5.35,5.02,4.7,4.38,4.09,3.81,3.55,3.28,3.03,2.79,2.55,2.33,2.11,1.9,1.71,1.53,1.37,1.21,1.06,0.93,0.81,0.69,0.59,0.49,0.4,0.32,0.25,0.19,0.14,0.09,0.05,0],"ls":[0,17.38,34.75,32.52,30.29,28.69,27.1,25.87,24.64,23.53,22.48,21.5,20.58,19.72,18.9,18.13,17.39,16.69,16,15.34,14.7,14.1,13.52,12.96,12.43,11.9,11.4,10.92,10.45,10,9.58,9.16,8.76,8.35,7.96,7.58,7.22,6.86,6.52,6.19,5.87,5.57,5.27,4.98,4.71,4.44,4.18,3.94,3.71,3.47,3.25,3.03,2.82,2.63,2.45,2.27,2.09,1.93,1.77,1.62,1.48,1.33,1.2,1.07,0.96,0.84,0.74,0.64,0.56,0.47,0.39,0.33,0.27,0.22,0.17,0.12,0.08,0.05,0],"lr":[0,17.12,34.25,34.18,34.11,26.88,19.65,18.61,17.58,16.7,15.84,15,14.19,13.43,12.71,12.05,11.42,10.81,10.22,9.65,9.11,8.62,8.15,7.7,7.28,6.87,6.49,6.14,5.81,5.47,5.14,4.82,4.51,4.21,3.92,3.65,3.4,3.15,2.91,2.68,2.45,2.24,2.04,1.85,1.66,1.49,1.33,1.19,1.06,0.93,0.8,0.69,0.59,0.5,0.42,0.35,0.28,0.22,0.16,0.13,0.11,0.09,0.06,0.03,0.02,0.02,0.03,0.04,0.05,0.06,0.07,0.07,0.07,0.08,0.1,0.09,0.07,0.05,0.05,0],"V":{"c":{"g0":[0.957,31.3],"g":[190,190,190,190,190,189,189,188,188,187,187,187,187,186,185,184,182,181,190,200,200,200,200,200,200,200,200,200,200,200,200,191,191,190,190,190,190,190,189,189,189,189,188,188,187,187,186,186,185,184,186,196,200,200,200,195,195,198,199,200,200,200,191,191,191,191,191,190,190,190,190,190,190,190,189,189,189,189,189,188,188,188,189,198,200,200,187,189,194,198,200,200,200,191,191,191,190,191,191,191,191,191,191,191,191,191,191,190,191,191,191,191,191,186,192,200,195,185,184,187,196,200,200,200,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,189,186,195,181,181,176,185,198,200,200,200,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,188,189,188,178,168,182,196,200,200,200,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,191,190,171,151,175,200,200,200,200],"o":[34,34,34,35,35,36,36,37,38,39,40,40,41,42,44,46,48,51,53,54,76,99,123,146,73,0,0,0,0,0,0,33,33,34,34,34,35,35,36,36,37,37,38,39,39,40,42,43,44,45,47,54,74,96,93,53,16,0,0,0,0,0,32,33,33,33,33,34,34,34,34,35,35,35,36,36,36,37,37,38,38,38,46,61,77,72,44,10,0,0,0,0,0,32,32,32,32,32,32,32,32,32,32,33,33,33,33,33,33,33,33,33,33,41,52,62,60,31,7,-3,-1,0,0,0,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,36,45,52,48,22,-1,-4,-1,0,0,0,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,33,38,41,37,12,-5,-5,-1,0,0,0,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,9,-13,-6,0,0,0,0]},"r":{"g0":[0.4778,136.2],"g":[94,94,94,93,94,94,94,93,94,94,94,94,94,95,94,94,94,94,94,94,85,77,65,54,118,183,191,200,200,200,200,93,94,94,94,94,94,94,94,94,94,94,94,94,95,94,94,94,94,94,94,94,89,80,94,140,170,188,195,199,200,200,93,93,93,93,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,94,93,88,107,140,169,186,197,199,200,200,93,93,93,93,93,93,93,93,93,93,94,94,94,93,94,93,94,94,94,94,94,94,95,110,141,164,182,194,200,200,200,93,93,93,93,93,93,93,93,93,93,94,94,94,94,94,94,94,94,94,94,94,93,93,110,139,164,182,196,199,199,199,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,94,94,94,94,94,93,94,104,138,157,178,195,199,200,200,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,93,95,97,121,148,173,199,199,200,200],"o":[134,134,135,136,136,136,136,137,137,137,138,138,139,139,140,141,142,143,145,146,159,171,183,196,96,-4,-2,0,0,0,0,134,134,134,135,135,135,136,136,136,136,136,137,137,137,138,138,139,139,140,141,145,155,167,150,79,20,-2,-1,0,0,0,134,134,134,134,134,134,134,135,135,135,136,136,136,136,136,136,136,137,137,137,141,149,158,132,72,15,-1,-1,0,0,0,133,133,133,133,133,133,133,134,134,134,134,134,134,135,135,135,135,135,135,135,138,144,149,126,60,16,-4,-1,0,0,0,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,134,134,136,141,145,118,56,4,-4,0,0,0,0,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,134,136,138,121,47,1,-4,-1,0,0,0,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,133,130,127,57,-12,-6,0,0,0,0]}},"rl":{"sm":{"b":[0.5,10,0.25],"s":2,"T":[[0.578,0.578,0.581,0.627,0.661,0.686,0.745,0.748,0.753,0.782,0.831,0.889,0.891,0.935,0.929,0.964,0.992],[0.578,0.578,0.581,0.627,0.661,0.686,0.745,0.748,0.753,0.782,0.831,0.889,0.891,0.935,0.929,0.964,0.992],[0.578,0.578,0.581,0.627,0.661,0.686,0.745,0.748,0.753,0.782,0.831,0.889,0.891,0.935,0.929,0.964,0.992]],"l":[0.446,140.6]},"lg":{"b":[4,16,0.4],"s":1.8,"T":[[0.578,0.591,0.597,0.638,0.667,0.702,0.735,0.76,0.794,0.818,0.847,0.871,0.893,0.927,0.942,0.959,0.958],[0.592,0.592,0.594,0.628,0.657,0.69,0.727,0.752,0.792,0.814,0.846,0.873,0.896,0.929,0.953,0.972,0.972],[0.592,0.592,0.594,0.628,0.657,0.693,0.73,0.757,0.794,0.818,0.847,0.873,0.896,0.929,0.953,0.98,1]],"l":[0.445,143.4],"mx":1},"ul":[0.5,15,0.27],"sh":[[0.0876,8.65,25.96],[0.0089,-0.13,0.27]],"shs":0.27},"cd":{"sm":{"b":[0.5,2,0.4],"s":1,"T":[[0.234,0.234,0.247,0.33,0.353,0.41,0.46,0.534,0.599,0.665,0.74,0.801,0.853,0.911,0.951,1.0,1.0],[0.234,0.234,0.247,0.33,0.353,0.41,0.46,0.534,0.599,0.665,0.74,0.801,0.853,0.911,0.951,1.0,1.0],[0.234,0.234,0.247,0.33,0.353,0.41,0.46,0.534,0.599,0.665,0.74,0.801,0.853,0.911,0.951,1.0,1.0]],"l":[0.856,44.4]},"lg":{"b":[0.5,2,0.4],"s":1,"T":[[0.16,0.192,0.247,0.321,0.364,0.402,0.466,0.542,0.606,0.671,0.734,0.784,0.841,0.903,0.959,1,1],[0.158,0.19,0.243,0.313,0.367,0.428,0.477,0.544,0.603,0.668,0.728,0.789,0.844,0.9,0.96,1.0,1],[0.159,0.19,0.247,0.315,0.371,0.431,0.481,0.557,0.594,0.675,0.737,0.783,0.841,0.903,0.959,1,1.0]],"l":[0.912,36.9]},"sh":[],"shs":0.27}};
+const root=document.documentElement,ua=navigator.userAgent;
+const LENS=/Chrome|Chromium|Edg\//.test(ua)&&!/Firefox|CriOS|FxiOS|EdgiOS/.test(ua);   // backdrop-filter:url() 을 그리는 곳은 크롬 계열뿐
+const RT=matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
+const sync=()=>{root.classList.toggle('lglass',!RT.matches);root.classList.toggle('lglass-lens',LENS&&!RT.matches)};
+sync();RT.addEventListener&&RT.addEventListener('change',sync);
+
+/* ---- 잰 가장자리 표 ---- */
+// 굴절 단면: 위 직선 가운데에서 잰 '가운데 쪽으로 옮겨 비치는 양'(pt). 칸 i = 깊이 x(= -d) -0.25 + 0.25i.
+// lc = 큰 모양(캡슐 높이 128, 패널), ls = 작은 캡슐형(높이 64), lr = 작은 캡슐형 regular (투명보다 약하고 가장 바깥 1pt 에 몰린다)
+// 칸 사이는 단조 3차 곡선(기울기까지 이어짐): 직선으로 이으면 배율(= 기울기)이 칸마다 계단이 되어 굴절된 글자에 줄무늬가 진다
+const TG=new Map();
+function tangents(a){let m=TG.get(a);if(m)return m;const n=a.length;m=new Float32Array(n);
+  for(let i=0;i<n;i++){const d0=i?a[i]-a[i-1]:a[1]-a[0],d1=i<n-1?a[i+1]-a[i]:d0;m[i]=d0*d1<=0?0:2*d0*d1/(d0+d1)}   // 조화 평균 (넘치지 않는다)
+  TG.set(a,m);return m}
+let PD=0;   // prof 가 함께 내는 기울기 (pt/pt)
+function prof(a,x){const f=(x+.25)*4,n=a.length;if(f<=0||f>=n-1){PD=0;return 0}
+  const i=f|0,t=f-i,m=tangents(a),p0=a[i],p1=a[i+1],m0=m[i],m1=m[i+1],t2=t*t,t3=t2*t;
+  PD=((6*t2-6*t)*p0+(3*t2-4*t+1)*m0+(6*t-6*t2)*p1+(3*t2-2*t)*m1)*4;
+  return(2*t3-3*t2+1)*p0+(t3-2*t2+t)*m0+(3*t2-2*t3)*p1+(t3-t2)*m1}
+// 기준 모양과 배율 k (lg-edge-final 과 같은 규칙): 캡슐형(r ≥ 높이/2)은 높이 96 이상 → 큰 단면 k = 높이/128, 아니면 작은 단면 k = 높이/64.
+// 모서리형은 큰 단면 k = min(r/30, 높이/140). 깊이는 1/k, 옮기는 양은 ×k
+function ref(s,reg){const mh=Math.min(s.w,s.h)/2;
+  if(s.r>=mh-.5)return mh>=48?{a:P.lc,k:mh/64}:{a:reg?P.lr:P.ls,k:mh/32};
+  return{a:P.lc,k:Math.min(s.r/30,mh/70)}}
+// 베일: 각도 15° × 깊이 0.25pt 칸(-6..1.5)의 바탕 x → g·x + o (밝기 0-255). 깊이는 시스템 윤곽 기준 (표도 기준 모양마다 그 윤곽으로 맞춰 평균).
+// -6 보다 깊으면 2pt 에 걸쳐 안쪽 값(g0)으로
+const VN=31;
+function veil(V,th,d,o){if(d>1.5){o[0]=1;o[1]=0;return o}
+  let u=0;if(d<-6){u=Math.min(1,(-6-d)/2);d=-6}
+  const fd=(d+6)*4,i=Math.min(VN-2,fd|0),a=fd-i,ft=th/15,t=Math.min(5,ft|0),b=ft-t,k=t*VN+i,G=V.g,O=V.o;
+  let g=((G[k]*(1-a)+G[k+1]*a)*(1-b)+(G[k+VN]*(1-a)+G[k+VN+1]*a)*b)/200,f=(O[k]*(1-a)+O[k+1]*a)*(1-b)+(O[k+VN]*(1-a)+O[k+VN+1]*a)*b;
+  if(u){g+=(V.g0[0]-g)*u;f+=(V.g0[1]-f)*u}
+  o[0]=g;o[1]=f;return o}
+// 얹는 그림(::after) 맞추기: 그 화소의 아래 u(x) = c·F(x) + (1-c)·x (c = 화소 안 유리 몫, F = 그 화소 유리 값)를 목표 t(x) = g·x + o (0-255)로
+// 바꾸는 (1-A)·u + A·C 를 바탕 8 값에서 최소제곱으로. 얹기로는 대비를 키우지도, 0 아래로 빼지도 못한다:
+// 더하는 몫이 음수로 나오면(바깥 어두운 윤곽선) 더하기 없이 곱하기만으로 다시 맞춘다. 결과 LA = A, LC = A·C
+let LA=0,LC=0;
+function fit(c,gF,oF,g,o){let su=0,st=0,suu=0,sut=0;
+  for(let x=16;x<256;x+=32){const f=gF*x+oF,u=c*(f<0?0:f>255?255:f)+(1-c)*x,v=g*x+o,t=v<0?0:v>255?255:v;su+=u;st+=t;suu+=u*u;sut+=u*t}
+  const vu=suu-su*su/8;let A=vu>1e-6?Math.max(0,Math.min(1,1-(sut-su*st/8)/vu)):0,C=(st-(1-A)*su)/8;
+  if(C<0){A=Math.max(0,Math.min(1,1-sut/suu));C=0}
+  if(A<.004){LA=LC=0;return}
+  LA=A;LC=Math.min(255*A,C)}
+
+/* ---- 유리 표면 기하 ---- */
+// sd0: 원호 모서리(CSS border-radius 와 같은 선)까지의 부호 거리. 함께 법선 각도 TH(°, 0 = 위아래 직선, 90 = 옆 직선, 그 사이 = 모서리 호),
+// 바깥 법선 NX·NY, 그리고 그 자리에서 시스템 윤곽이 원호보다 안으로 들어간 양 E(pt) 를 낸다.
+// E (시스템 캡처의 덮임에서 잼, 크기는 r 에 비례): 호에서는 이음매에서 10° 안쪽까지 0.017r, 32° 에서 0 / 직선에서는 이음매 0.014r 에서 0.53r 거리까지 줄어 0
+let TH=0,NX=0,NY=0,E=0;
+function sd0(px,py,s){const ax=px-s.w/2,ay=py-s.h/2,qx=Math.abs(ax)-s.w/2+s.r,qy=Math.abs(ay)-s.h/2+s.r,sx=ax<0?-1:1,sy=ay<0?-1:1,r=s.r;
+  if(qx>0&&qy>0){const l=Math.hypot(qx,qy);NX=qx/l*sx;NY=qy/l*sy;TH=Math.atan2(qx,qy)*57.29578;
+    const sa=Math.min(s.w>2*r+.5?TH:99,s.h>2*r+.5?90-TH:99);E=sa>=32?0:r*(sa<4?.014+.00075*sa:.017)*Math.min(1,(32-sa)/22);return l-r}
+  let t;if(qx>qy){NX=sx;NY=0;TH=90;t=1+qy/(.53*r);E=t>0?.014*r*t*Math.sqrt(t):0;return qx-r}
+  NX=0;NY=sy;TH=0;t=1+qx/(.53*r);E=t>0?.014*r*t*Math.sqrt(t):0;return qy-r}
+function sd(px,py,s){return sd0(px,py,s)+E}
+// 굴절 방향은 모서리를 더 둥글린 모양의 법선 (시스템 모서리 장과 방향 차 1°)
+let RX=0,RY=0;
+function rnormal(px,py,s){const ax=px-s.w/2,ay=py-s.h/2,qx=Math.abs(ax)-s.w/2+s.r,qy=Math.abs(ay)-s.h/2+s.r,sx=ax<0?-1:1,sy=ay<0?-1:1;
+  if(qx>0&&qy>0){const l=Math.hypot(qx,qy);RX=qx/l*sx;RY=qy/l*sy}else if(qx>qy){RX=sx;RY=0}else{RX=0;RY=sy}}
+
+// 작은 모양(64pt)과 큰 모양(128pt 이상)에서 잰 흐림·채도·밝기 표를 크기에 따라 섞는다
+function look(s,V){const mh=Math.min(s.w,s.h)/2,t=Math.max(0,Math.min(1,(mh-32)/32)),A=V.sm,B=V.lg,mix=(a,b)=>a+(b-a)*t;
+  // 작은 regular 는 긴 모양일수록 좁은 층을 더 (알약 140x64: [0.5, 15, 0.27])
+  const ul=V.ul?Math.max(0,Math.min(1,(Math.max(s.w,s.h)-64)/76)):0,Ab=A.b.map((v,i)=>v+(V.ul?V.ul[i]-v:0)*ul);
+  const blur=[0,1,2].map(i=>mix(Ab[i],B.b[i]));
+  return{mh,blur,sigma:Math.sqrt(blur[2]*blur[0]**2+(1-blur[2])*blur[1]**2),sat:mix(A.s,B.s),mx:!!B.mx&&t>0,
+    T:[0,1,2].map(c=>A.T[c].map((v,i)=>mix(v,B.T[c][i]))),lin:[mix(A.l[0],B.l[0]),mix(A.l[1],B.l[1])],
+    sh:V.sh.map(o=>`0 ${o[1]}px ${o[2]}px rgba(0,0,0,${(o[0]*mix(V.shs,1)).toFixed(4)})`).join(',')}}
+
+/* ---- 지도 만들기 (끊어서) ----
+   만들기는 생성기(function*)로 줄마다 시계를 보고, 정해 둔 끝(DL)을 넘으면 거기서 멈췄다가 다음 한가할 때 그 줄부터 잇는다 */
+let DL=0;const now=()=>performance.now();
+// 그림 하나의 바탕: 크롬·사파리(WebKit)는 압축 없는 BMP(Blob URL, 채널 순서를 RGBA 로 적은 32비트, 알파 포함) — PNG 압축(큰 칸에서 40ms 넘게,
+// 끊을 수 없는 한 덩어리)을 건너뛴다. 그 밖(파이어폭스)은 캔버스 PNG
+const BMP='Blob' in window&&/AppleWebKit/.test(ua);
+function surf(W,H,fill,U){let D,url;
+  if(BMP){const ab=new ArrayBuffer(140+W*H*4),v=new DataView(ab),u=(o,x)=>v.setUint32(o,x,true);
+    v.setUint16(0,0x4D42,true);u(2,ab.byteLength);u(10,140);u(14,124);v.setInt32(18,W,true);v.setInt32(22,-H,true);v.setUint16(26,1,true);v.setUint16(28,32,true);
+    u(30,3);u(34,W*H*4);u(54,0xFF);u(58,0xFF00);u(62,0xFF0000);u(66,0xFF000000);u(70,0x73524742);u(122,4);
+    D=new Uint8ClampedArray(ab,140);url=()=>{const x=URL.createObjectURL(new Blob([ab],{type:'image/bmp'}));U.push(x);return x}}
+  else{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),id=x.createImageData(W,H);D=id.data;
+    url=()=>{x.putImageData(id,0,0);return c.toDataURL()}}
+  if(fill)new Uint32Array(D.buffer,D.byteOffset,W*H).fill(fill);
+  return{D,url}}
+// W×H 그림의 가장자리 띠(가장 바깥에서 lim pt 안)만 fn(i,j,D,q) 로 칠한다 (안쪽 넓은 곳은 건너뛴다). 줄마다 시간을 본다
+function* paint(g,W,H,res,off,s,lim,fn){const D=g.D;
+  const X0=Math.max(lim,s.r)+off,Y0=lim+off,i0=Math.ceil(X0*res),i1=Math.floor((s.w+2*off-X0)*res);
+  for(let j=0;j<H;j++){const y=(j+.5)/res,mid=y>Y0&&y<s.h+2*off-Y0;
+    for(let i=0;i<W;i++){if(mid&&i===i0&&i1>i0)i=i1;fn(i,j,D,(j*W+i)*4)}
+    if(now()>DL)yield}}
+const SP=[[-6,2],[-2,-6],[2,6],[6,-2]],SSN=4;   // 화소 안 점 (1/16 화소): 지도마다 한 점씩 옮겨 필터에서 평균 (크롬 최근접 표본의 계단·얼룩 없앰)
+const cov=(d,dpr)=>{const c=.5-d*dpr;return c<0?0:c>1?1:c};   // 화소 가운데가 경계에서 d(pt) 일 때 덮인 몫
+function* maps(s,kind,dpr,lens,out,U){
+  const V=kind==='rl'?P.V.r:P.V.c,R=ref(s,kind==='rl'),k=R.k,kv=Math.max(.5,k),deep=6*kv+2,vo=[0,0],cl=kind==='cl';
+  out.m=2;
+  if(lens){
+    // 렌즈 지도 SSN 장: 빨강·초록 = 옮길 양 (띠 안쪽은 화소 가운데 값 + 기울기로, 가장 바깥 1.5pt 만 점마다 정확히).
+    // 첫 장의 파랑 = 굴절 뒤 작은 흐림을 쓰는 곳 (clear: 윤곽에서 2pt 보다 깊은 띠. 가장 바깥은 선명하게 둔다)
+    const res=dpr,W=Math.round(s.w*res),H=Math.round(s.h*res),a=R.a,rg=a.length*.25*k,sn={...s,r:s.r+.35*(Math.min(s.w,s.h)/2-s.r)};
+    let am=0;for(const v of a)am=Math.max(am,v);
+    const mx=am*k+.5/dpr,Q=SP.map(p=>[p[0]/16/dpr,p[1]/16/dpr]),ox=new Float32Array(SSN),oy=new Float32Array(SSN);
+    const ids=SP.map(()=>surf(W,H,0xFF008080,U));
+    const X0=Math.max(rg,s.r),i0=Math.ceil(X0*res),i1=Math.floor((s.w-X0)*res),D0=ids[0].D;
+    for(let j=0;j<H;j++){const y=(j+.5)/res,mid=y>rg&&y<s.h-rg;
+      for(let i=0;i<W;i++){if(mid&&i===i0&&i1>i0)i=i1;
+        const x=(i+.5)/res,d=sd(x,y,s);if(d>=0||d<=-rg)continue;
+        if(d<-1.5){const o=prof(a,-d/k)*k,sl=PD,gx=NX,gy=NY;rnormal(x,y,sn);
+          for(let n=0;n<SSN;n++){const on=o-sl*(Q[n][0]*gx+Q[n][1]*gy);ox[n]=-RX*on+Q[n][0];oy[n]=-RY*on+Q[n][1]}}
+        else for(let n=0;n<SSN;n++){const px=x+Q[n][0],py=y+Q[n][1],e=sd(px,py,s);let o=0;if(e<0){o=prof(a,-e/k)*k;rnormal(px,py,sn)}
+          ox[n]=-RX*o+Q[n][0];oy[n]=-RY*o+Q[n][1]}
+        const q=(j*W+i)*4;
+        for(let n=0;n<SSN;n++){const D=ids[n].D,tv=(n+.5)/SSN-.5,th=((n*5+3)%SSN+.5)/SSN-.5;   // 지도마다 8비트 반올림 문턱을 1/SSN 칸씩 어긋나게
+          D[q]=127.5+127.5*ox[n]/mx+tv;D[q+1]=127.5+127.5*oy[n]/mx+th}
+        D0[q+2]=cl?255*Math.max(0,Math.min(1,(-2-d)*2)):0}
+      if(now()>DL)yield}
+    out.maps=[];for(const g of ids){out.maps.push(g.url());if(now()>DL)yield}
+    out.max=mx;
+    // 베일 지도 (화면 배율): 빨강 = 이득/1.25, 초록 = 오프셋+64, 파랑 = 선명 층 섞음 (clear, 필터 안 흐림일 때),
+    // 알파 = 덮임 (시스템 윤곽이 CSS 원호보다 안쪽인 이음매 근처: 그 틈은 유리 없이 바탕 그대로).
+    // 잰 표는 2배 캡처의 화소 값이라 화소 가운데 한 점으로 읽는다 (여러 점으로 나누면 두 번 흐려진다). 경계에 걸친 화소도 (자르기 안쪽 몫에 쓰인다)
+    const gv=surf(Math.round(s.w*dpr),Math.round(s.h*dpr),0xFF0040CC,U);
+    yield* paint(gv,Math.round(s.w*dpr),Math.round(s.h*dpr),dpr,0,s,cl?22:deep,(i,j,D,q)=>{
+      const d0=sd0((i+.5)/dpr,(j+.5)/dpr,s),d=d0+E;if(d0>=1)return;
+      if(E>.001){const c0=cov(d0,dpr);D[q+3]=c0>0?255*Math.min(1,cov(d,dpr)/c0):0}
+      if(cl)D[q+2]=255*Math.max(.3*Math.max(0,Math.min(1,(d+1.25)/1.25)),.2*Math.max(0,Math.min(1,(d+22)/4)));
+      if(d<-deep)return;
+      veil(V,TH,d/kv,vo);const g=vo[0]/V.g0[0];D[q]=Math.min(1,g/1.25)*255;D[q+1]=vo[1]-g*V.g0[1]+64});
+    out.veil=gv.url();if(now()>DL)yield}
+  // 얹는 그림(::after): 유리 밖 2pt 링의 어두운 윤곽선과 경계에 걸친 화소 (+ 렌즈가 없으면 안쪽 베일 전부: 아래 유리 = 안쪽 값 g0).
+  // 아래에 깔린 유리 몫 c: 렌즈 길은 시스템 윤곽까지 (필터의 덮임), 렌즈 없는 길은 CSS 원호까지
+  const m=out.m,W=Math.round((s.w+2*m)*dpr),H=Math.round((s.h+2*m)*dpr),gr=surf(W,H,0,U);
+  yield* paint(gr,W,H,dpr,m,s,lens?Math.max(.75,.02*s.r+.5):deep,(i,j,D,q)=>{
+    const d0=sd0((i+.5)/dpr-m,(j+.5)/dpr-m,s),d=d0+E;if(d>2||d<(lens?-.75:-deep))return;
+    const th=TH;let c=(lens?d:d0)<0?1:0;
+    if(Math.abs(d0)<.75||Math.abs(d)<.75){c=0;for(let a=0;a<4;a++)for(let b=0;b<4;b++){const e=sd0((i+(a+.5)/4)/dpr-m,(j+(b+.5)/4)/dpr-m,s)+(lens?E:0);e<0&&c++}c/=16}
+    if(lens&&c>=1)return;
+    veil(V,th,d/kv,vo);const g=vo[0],o=vo[1];
+    lens?fit(c,g,o,g,o):fit(c,V.g0[0],V.g0[1],g,o);if(!LA)return;
+    D[q]=D[q+1]=D[q+2]=LC/LA;D[q+3]=LA*255});
+  out.rim=gr.url()}
+
+// SVG 필터: 렌즈(지도 SSN 장으로 옮겨 평균) → (regular: 넓게 흐린 층과 섞음 / clear: 흐린 층 + 가장 바깥 선명 층, 띠 안쪽은 굴절 뒤 작은 흐림)
+// → 밝기 표 → 베일(곱하고 더하기) → 덮임.
+// 채도와 패널·regular 의 좁은 흐림은 앞의 CSS saturate()·blur() 에서 (점마다 같은 계산·작은 흐림이라 렌즈와 순서를 바꿔도 거의 같다).
+// 크롬은 뒤 흐림을 매 장면 다시 그려서, 단계 수가 곧 비용이다
+function filter(id,s,lk,mp,kind){
+  const tab=c=>lk.T[c].map(v=>v.toFixed(4)).join(' '),sc=(2*mp.max).toFixed(3);
+  const fi=(u,r)=>`<feImage href="${u}" x="0" y="0" width="${s.w}" height="${s.h}" preserveAspectRatio="none" result="${r}"/>`;
+  const img=mp.maps.map((u,n)=>fi(u,'m'+n)).join('')+fi(mp.veil,'mv');
+  const avg=(a,b,r)=>`<feComposite in="${a}" in2="${b}" operator="arithmetic" k2=".5" k3=".5" result="${r}"/>`;
+  const tree=(a,t)=>{let o='',l=0;while(a.length>1){const b=[];for(let i=0;i<a.length;i+=2){const r=a.length===2?t:`${t}_${l}_${i}`;o+=avg(a[i],a[i+1],r);b.push(r)}a=b;l++}return o};
+  const lens=(inp,t)=>SP.map((_,n)=>`<feDisplacementMap in="${inp}" in2="m${n}" scale="${sc}" xChannelSelector="R" yChannelSelector="G" result="${t}${n}"/>`).join('')+
+    tree(SP.map((_,n)=>t+n),t);
+  const bl=(inp,sd,r)=>`<feGaussianBlur in="${inp}" stdDeviation="${sd.toFixed(3)}" result="${r}g"/><feColorMatrix in="${r}g" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1" result="${r}"/>`;   // 흐린 층은 알파를 1로 다시 세워 가장자리가 어두워지지 않게
+  const ch=(src,c,r,a)=>{const v=[0,0,0];v[c]=1;const p=v.join(' ')+' 0 0';
+    return`<feColorMatrix in="${src}" type="matrix" values="${a?`0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 ${p}`:`${p} ${p} ${p} 0 0 0 0 1`}" result="${r}"/>`};   // 지도의 한 채널 → 색(또는 알파)
+  const mix=(a,b,m,r)=>`<feComposite in="${a}" in2="${m}" operator="in" result="${r}a"/><feComposite in="${b}" in2="${m}" operator="out" result="${r}b"/><feComposite in="${r}a" in2="${r}b" operator="arithmetic" k2="1" k3="1" result="${r}"/>`;
+  const[b1,b2,w1]=lk.blur;let body;
+  if(kind==='rl'){   // regular = 굴절을 다 받는 좁은 층 + 굴절 없이 넓게 흐린 층. 큰 모양은 밝은 쪽만 얹기(lighten: 시스템 바둑판처럼 밝은 칸만 둥글게)
+    const wide=w1<1&&b2>b1?Math.sqrt(b2*b2-b1*b1):0;
+    body=lens('SourceGraphic','L')+(wide?bl('SourceGraphic',wide,'W')+(lk.mx?`<feBlend in="L" in2="W" mode="lighten" result="Le"/>`:'')+
+      `<feComposite in="${lk.mx?'Le':'L'}" in2="W" operator="arithmetic" k2="${w1.toFixed(3)}" k3="${(1-w1).toFixed(3)}" result="C"/>`:'<feOffset in="L" result="C"/>')}
+  else if(kind==='cl'){   // clear (흐림이 필터 안): 흐린 층과 흐리지 않은 층을 다 굴절하고, 가장자리에서 베일 지도의 파랑만큼 선명 층을 섞는다.
+    // 그 뒤 윤곽 2pt 보다 깊은 띠만 σ0.3 으로 한 번 더 흐린다 (최근접 표본으로 옮긴 화소의 계단을 지운다. 가장 바깥은 선명하게)
+    body=bl('SourceGraphic',b1,'N1')+bl('SourceGraphic',b2,'N2')+`<feComposite in="N1" in2="N2" operator="arithmetic" k2="${w1.toFixed(3)}" k3="${(1-w1).toFixed(3)}" result="Bm"/>`+
+      lens('Bm','L')+lens('SourceGraphic','S')+ch('mv',2,'mS',1)+mix('S','L','mS','C0')+
+      `<feGaussianBlur in="C0" stdDeviation=".3" result="Cb"/>`+ch('m0',2,'mP',1)+mix('Cb','C0','mP','C')}
+  else body=lens('SourceGraphic','C');   // 패널 칸: 앞의 CSS 가 이미 반경 6 이상으로 흐렸다
+  return`<filter id="${id}" x="0" y="0" width="${s.w}" height="${s.h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">${img}${body}`+
+    `<feComponentTransfer in="C" result="TN"><feFuncR type="table" tableValues="${tab(0)}"/><feFuncG type="table" tableValues="${tab(1)}"/><feFuncB type="table" tableValues="${tab(2)}"/><feFuncA type="identity"/></feComponentTransfer>`+
+    ch('mv',0,'vg')+ch('mv',1,'vo')+`<feComposite in="TN" in2="vg" operator="arithmetic" k1="1.25" result="V1"/><feComposite in="V1" in2="vo" operator="arithmetic" k2="1" k3="1" k4="-.25098" result="V2"/>`+
+    `<feComposite in="V2" in2="mv" operator="in"/></filter>`}
+
+/* ---- 칸마다 붙이기 (크기별 캐시) ---- */
+const els=[...document.querySelectorAll('.hbar,.etip,.dd .gl,.sheet,.bigrow .gl')];
+if(!els.length)return;
+const NS='http://www.w3.org/2000/svg',defs=document.createElementNS(NS,'svg');
+defs.setAttribute('width','0');defs.setAttribute('height','0');defs.setAttribute('aria-hidden','true');defs.style.cssText='position:absolute;width:0;height:0;overflow:hidden';
+document.body.appendChild(defs);
+// 크기별 값은 칸의 style 이 아니라 규칙 한 줄([data-lg="번호"])로 둔다. 큰 그림(data URL)은 var() 로 넘기지 않고 바로 적는다:
+// var() 는 스타일을 다시 계산할 때마다 값을 다시 읽어서, 마우스를 올려 색이 바뀌는 동안 계산이 두 배로 든다
+const css=document.createElement('style');document.head.appendChild(css);
+const writeCss=()=>{css.textContent=[...cache.values()].map(c=>c.css).join('\n')};
+const cache=new Map(),last=new Map();let seq=0;
+const dprNow=()=>Math.max(1,Math.min(2,Math.round(devicePixelRatio||1)));   // 3배 화면도 2배로 그려 늘린다 (만드는 시간이 2.25배로 늘지 않게)
+const SAT=1.8,HALO='0 0 16px 4px rgba(0,0,0,.12)';   // 앱의 PanelHalo: 뒤 채도 1.8, 칸 둘레 8~18pt 를 11% 어둡게
+// peek: 숨은(display:none) 세부 화면은 잠깐 block 으로 재어 미리 만든다 (패널 안 절대 위치라 다른 자리는 움직이지 않는다)
+// 유리 종류: rl = regular(밝은 테마), cd = 패널 칸(clear + PanelHalo), cl = 그냥 clear (data-lg-kind 로만: 비교용 시험 쪽)
+function measure(e,pk){let w=e.offsetWidth,h=e.offsetHeight,cs=null;
+  if((!w||!h)&&pk){w=pk.w;h=pk.h;cs=pk.r}
+  if(!w||!h)return null;
+  const kind=e.dataset.lgKind||(e.matches('.hbar,.etip')?'rl':'cd'),lens=LENS&&!e.matches('.hbar'),dpr=dprNow(),
+    r=Math.min(parseFloat(cs||getComputedStyle(e).borderTopLeftRadius)||0,w/2,h/2);
+  return{k:`${kind}|${lens?1:0}|${w}|${h}|${r}|${dpr}`,kind,lens,s:{w,h,r},dpr}}
+// 여럿을 한꺼번에 잰다: 숨은 세부 화면은 모두 함께 잠깐 block 으로 (하나씩 하면 그때마다 레이아웃을 다시 한다)
+// 잰 값은 화면 크기·글꼴이 바뀔 때까지 둔다 (숨은 칸을 펼쳐 재는 것은 레이아웃 한 번이라, 끊어 만드는 동안 매번 하지 않게)
+const pk=new Map();addEventListener('resize',()=>pk.clear());document.fonts&&document.fonts.addEventListener&&document.fonts.addEventListener('loadingdone',()=>pk.clear());
+function measureAll(list){const hid=list.filter(e=>e.matches('.sheet')&&!pk.has(e)&&!e.offsetWidth);
+  if(hid.length){const v=hid.map(e=>e.style.display);hid.forEach(e=>{e.style.display='block'});
+    hid.forEach(e=>pk.set(e,{w:e.offsetWidth,h:e.offsetHeight,r:getComputedStyle(e).borderTopLeftRadius}));hid.forEach((e,i)=>{e.style.display=v[i]})}
+  return list.map(e=>[e,measure(e,pk.get(e))])}
+// 크기 하나 만들기: 지도(끊어서) → 필터·규칙 → Blob 그림을 다 푼 뒤 쓸 수 있음(ok)
+function start(q){const c={n:++seq,id:q.lens?'lg-'+seq:null,m:2,css:'',ok:0,urls:[],it:null};
+  c.ready=new Promise(r=>{c.res=r});c.it=job(c,q);cache.set(q.k,c);return c}
+function* job(c,q){
+  const V=P[q.kind==='rl'?'rl':'cd'],lk=look(q.s,V),mp={},panel=q.kind==='cd',id=c.id;
+  yield* maps(q.s,q.kind,q.dpr,q.lens,mp,c.urls);
+  // 패널 칸: 앱처럼 뒤를 반경 6 으로 흐리고 채도 1.8 (PanelHalo) → 그 위 clear 유리
+  const blur=panel?`blur(${Math.hypot(6,lk.sigma).toFixed(2)}px) `:'';
+  // 렌즈 없는 값 (사파리·파이어폭스, 크롬의 .hbar, 세부 화면이 커지는 동안): 밝기 표를 직선(기울기·더하기)으로 근사한 한 겹 색
+  const a=Math.min(.95,Math.max(0,1-lk.lin[0])),C=a>.01?Math.max(0,Math.min(255,lk.lin[1]/a))|0:0,bg0=`rgba(${C},${C},${C},${a.toFixed(3)})`,
+    bf0=panel?`${blur}saturate(${(SAT*lk.sat).toFixed(2)})`:`blur(${lk.sigma.toFixed(2)}px) saturate(${lk.sat.toFixed(2)})`;
+  let bf=bf0,bg=bg0;
+  if(q.lens){bf=panel?`${blur}saturate(${(SAT*lk.sat).toFixed(2)}) url(#${id})`:q.kind==='cl'?`url(#${id})`:`blur(${lk.blur[0]}px) saturate(${lk.sat.toFixed(2)}) url(#${id})`;bg='transparent'}
+  // 그림자: regular 유리만 (잰 값). clear 패널 칸은 그림자 대신 PanelHalo 의 옅은 어둠을 칸 둘레에
+  const sh=panel?HALO:lk.sh||'0 0 0 transparent',sel=`[data-lg="${c.n}"]`;
+  const done=()=>{if(c.dead)return;q.lens&&defs.insertAdjacentHTML('beforeend',filter(id,q.s,lk,mp,q.kind));
+    c.css=`${sel}{--lg-bf:${bf};--lg-bg:${bg};--lg-bf0:${bf0};--lg-bg0:${bg0};--lg-sh:${sh}}`+
+      `.lglass ${sel}::after{background-image:url(${mp.rim})!important}`;   // .lglass 아래만: 투명도 줄이기 등에서는 예전 면 그대로
+    c.ok=1;writeCss();c.res()};
+  // Blob 그림은 먼저 풀어 둔다 (필터가 덜 받은 지도로 한 장면이라도 그리지 않게)
+  if(c.urls.length){c.imgs=c.urls.map(u=>{const i=new Image();i.src=u;return i});Promise.all(c.imgs.map(i=>i.decode().catch(()=>0))).then(done)}
+  else done()}
+function apply(e,q){const c=cache.get(q.k);if(!c||!c.ok)return false;
+  if(last.get(e)===q.k&&e.hasAttribute('data-lg'))return true;
+  e.style.setProperty('--lg-m',(c.m+e.clientLeft)+'px');e.setAttribute('data-lg',c.n);last.set(e,q.k);return true}
+function prune(){   // 이제 아무 칸도 쓰지 않는 크기의 지도·필터는 버린다 (만들다 만 것도)
+  const live=new Set(last.values());let gone=0;
+  for(const[k,c]of cache)if((c.ok||c.it)&&!live.has(k)){cache.delete(k);c.dead=1;gone++;const f=c.id&&document.getElementById(c.id);f&&f.remove();c.urls.forEach(u=>URL.revokeObjectURL(u))}
+  gone&&writeCss()}
+// 만들 칸을 모아 두고, 브라우저가 한가할 때 조금씩 만든다: 한 번에 최대 8ms (requestIdleCallback 이 없는 사파리는 6ms 씩 다음 장면 사이에)
+const queue=new Set(),hasIdle='requestIdleCallback' in window;let ready=false,sched=0,timer=0;
+const idle=(f,ms)=>hasIdle?requestIdleCallback(f,{timeout:500}):setTimeout(()=>f(null),ms||30);
+function pump(dl){sched=0;DL=now()+(dl&&!dl.didTimeout?Math.max(3,Math.min(dl.timeRemaining(),8)):6);
+  // 먼저 모두 잰다 (재기 = 레이아웃 한 번. 붙이기 사이사이에 재면 붙일 때마다 스타일·레이아웃을 다시 계산한다)
+  const qs=measureAll([...queue]).filter(x=>x[1]);queue.clear();
+  let went=0;   // 재기만으로 시간이 다 가도 한 걸음은 나아간다
+  for(const[e,q]of qs){if(apply(e,q))continue;
+    let c=cache.get(q.k);
+    if(!c){if(went&&now()>DL){queue.add(e);continue}c=start(q)}
+    if(c.it){if(went&&now()>DL||(went=1,!c.it.next().done)){queue.add(e);continue}c.it=null}   // 시간이 다 됐다: 다음 한가할 때 그 자리부터
+    apply(e,q)||c.ready.then(()=>{queue.add(e);if(!sched)sched=idle(pump,1)})}   // 그림을 다 풀면 붙인다
+  if(queue.size)sched=idle(pump);else prune()}
+const later=ms=>{clearTimeout(timer);timer=setTimeout(()=>{timer=0;if(!sched)sched=idle(pump)},ms)};
+const ro=new ResizeObserver(ents=>{
+  // 이미 만든 크기는 이 장면 안에서 바로 붙인다 (미리 만들어 둔 세부 화면도). 새 크기는 잠깐 기다렸다가 한가할 때
+  for(const en of ents){const e=en.target,q=measure(e);if(q&&!apply(e,q))queue.add(e)}
+  if(ready&&queue.size)later(150)});
+els.forEach(e=>ro.observe(e));
+addEventListener('resize',()=>{els.forEach(e=>queue.add(e));if(ready)later(150)});   // 화면 배율(확대·다른 모니터)이 바뀐 경우
+idle(dl=>{ready=true;els.forEach(e=>queue.add(e));pump(dl)},60);
 })();
 </script>
 </body>
