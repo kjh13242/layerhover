@@ -184,6 +184,9 @@ func runSelfTests() -> Bool {
     let fresh = Pane(element: AXUIElementCreateSystemWide(), frame: .zero, now: 0)
     check("처음 본 화면은 기본 상태를 맞출 때까지 0.04초로 본다", fresh.needsQuickTick(100) && fresh.inTransition(100))
 
+    check("선택 개수를 설명에서 읽는다", FigmaReader.selectedCount("Figma Design, 1 item selected") == 1
+          && FigmaReader.selectedCount("Figma Design, 12 items selected") == 12 && FigmaReader.selectedCount("Figma Design") == 0)
+
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0
 }

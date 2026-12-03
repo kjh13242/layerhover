@@ -403,6 +403,74 @@ enum FigmaReader {
         return walk(webArea, 0)
     }
 
+    /// 지금 선택. Figma가 화면 읽기 프로그램용으로 두는 숨은 트리(hidden-input-activedescendant)에서 읽는다.
+    /// 맨 위 설명이 "Figma Design, 1 item selected" 꼴이라 처음 나오는 숫자가 선택한 개수다 (언어가 달라도 숫자는 있다).
+    /// name: 선택한 레이어의 이름 (설명 "microphone, Design frame" 의 마지막 쉼표 앞).
+    /// signature: 숨은 트리의 설명을 모두 이은 것. 선택이 바뀌면 달라진다 (이름이 같은 형제도 자식 이름까지 보면 대개 가려진다).
+    struct Selection: Equatable { var count: Int; var name: String; var signature: String }
+    static func selection(in webArea: AXUIElement) -> Selection? {
+        var budget = 400
+        func find(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            guard depth <= 14, budget > 0 else { return nil }
+            budget -= 1
+            let n = e.snap
+            if n.id == "hidden-input-activedescendant" { return e }
+            if n.id == "fullscreen-root" || n.role == "AXStaticText" || n.role == "AXRow" { return nil }
+            for c in n.children { if let hit = find(c, depth + 1) { return hit } }
+            return nil
+        }
+        guard let root = find(webArea, 0) else { return nil }
+        var descs: [String] = [], left = 80
+        func walk(_ e: AXUIElement, _ depth: Int) {
+            guard depth <= 6, left > 0 else { return }
+            left -= 1
+            let v = e.values([kAXDescriptionAttribute, kAXChildrenAttribute])
+            if let d = v[0] as? String, !d.isEmpty { descs.append(d) }
+            for c in v[1] as? [AXUIElement] ?? [] { walk(c, depth + 1) }
+        }
+        walk(root, 0)
+        guard let head = descs.first else { return nil }
+        let count = selectedCount(head)
+        let item = descs.dropFirst().first ?? ""
+        let name = item.range(of: ", ", options: .backwards).map { String(item[..<$0.lowerBound]) } ?? item
+        return Selection(count: count, name: name, signature: descs.joined(separator: "\u{1}"))
+    }
+    /// "Figma Design, 3 items selected" → 3. 숫자가 없으면 0.
+    static func selectedCount(_ s: String) -> Int {
+        guard let r = s.range(of: "[0-9]+", options: .regularExpression) else { return 0 }
+        return Int(s[r]) ?? 0
+    }
+
+    /// 왼쪽 패널 안의 줄(레이어·페이지) 이름과 자리. 레이어 목록은 보이는 근처의 줄만 그려 두므로 다 나오지 않는다.
+    struct PanelRow { var element: AXUIElement; var title: String; var frame: CGRect; var selected: Bool }
+    static func panelRows(in webArea: AXUIElement) -> (panel: CGRect, rows: [PanelRow])? {
+        var budget = 900
+        func find(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            guard depth <= 14, budget > 0 else { return nil }
+            budget -= 1
+            let n = e.snap
+            if n.id == "left-panel-container" { return e }
+            if n.id == "fullscreen-root" || n.id == "hidden-input-activedescendant" || n.role == "AXButton" { return nil }
+            for c in n.children { if let hit = find(c, depth + 1) { return hit } }
+            return nil
+        }
+        guard let container = find(webArea, 0), let panel = container.frame else { return nil }
+        var rows: [PanelRow] = [], left = 1500
+        func walk(_ e: AXUIElement, _ depth: Int) {
+            guard depth <= 40, left > 0 else { return }
+            left -= 1
+            let v = e.values([kAXRoleAttribute, kAXChildrenAttribute])
+            if v[0] as? String == "AXRow" {
+                let t = e.values([kAXTitleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXSelectedAttribute])
+                if let f = axRect(t[1], t[2]) { rows.append(PanelRow(element: e, title: t[0] as? String ?? "", frame: f, selected: (t[3] as? Bool) == true)) }
+                return
+            }
+            for c in v[1] as? [AXUIElement] ?? [] { walk(c, depth + 1) }
+        }
+        walk(container, 0)
+        return (panel, rows)
+    }
+
     /// Figma는 메뉴·팝업을 별도의 겹침 레이어에 그린다. 그 안에 눈에 보이는 크기의
     /// 요소가 있으면 무언가 열려 있는 것으로 본다 (툴팁·알림처럼 낮은 것은 제외).
     private static func hasFloatingContent(_ layer: AXUIElement, pane: CGRect) -> Bool {
@@ -466,6 +534,7 @@ final class Pane {
     var regionsKnown = false
     var via = OpenedVia.expandButton
     var expandRetry = 0             // 펼치기를 눌렀는데 안 펼쳐져서 다른 방법으로 다시 시도한 횟수
+    var revealTries = 0             // 펼친 뒤 선택한 레이어를 목록에 보이게 하는 일을 몇 번 더 볼지 (목록이 늦게 그려질 수 있다)
     // 처음 본 화면을 최소화 모드로 맞추는 작업 (화면마다 한 번만)
     var defaultDone = false
     var firstSeen: TimeInterval = 0
@@ -1134,6 +1203,7 @@ final class Engine {
             if layout.isExpanded {
                 storeRegions(pane, layout)
                 log("panels: leftMaxX=\(pane.leftMaxX.map { "\(Int($0))" } ?? "-") rightMinX=\(pane.rightMinX.map { "\(Int($0))" } ?? "-")")
+                pane.revealTries = 4
             } else if pane.via == .showUI, let button = layout.expandButton {
                 // UI를 다시 보이게 했더니 접힌(Minimize UI) 상태로 돌아온 경우: 마저 펼친다.
                 log("shown but minimized, expanding pressed=\(button.press())")
@@ -1160,6 +1230,7 @@ final class Engine {
                 return
             }
         }
+        if pane.revealTries > 0, pageJob?.pane !== pane { revealSelection(pane) }
         if insidePanels(pane, p) || NSEvent.pressedMouseButtons != 0 {
             trace("hold: pane x=\(Int(pane.frame.minX))..\(Int(pane.frame.maxX)) mouse=(\(Int(p.x)),\(Int(p.y))) " +
                   "inside=\(insidePanels(pane, p)) buttons=\(NSEvent.pressedMouseButtons) " +
@@ -1207,6 +1278,69 @@ final class Engine {
         guard let app, let focused = app.element(kAXFocusedUIElementAttribute) else { return false }
         let role = focused.role
         return role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox"
+    }
+
+    /// 접힌 동안 캔버스에서 고른 레이어는 패널을 펼쳐도 목록에 안 보인다 (펼쳐진 동안에만 Figma가 목록을 그 줄까지 내린다).
+    /// 목록은 보이는 근처의 줄만 그려 두어서, 선택한 줄이 멀리 있으면 손쉬운 사용으로는 닿지 않는다.
+    /// 그래서 Tab(다음 형제 선택) → ⇧Tab(이전 형제 선택)으로 선택을 한 번 옮겼다가 되돌린다. 선택이 바뀌면 Figma가 목록을
+    /// 그 줄까지 내려 준다. Tab 이 안 먹으면(형제가 없거나 끝) ⇧Tab → Tab 으로 한다. 선택이 옮겨졌는지는 목록에서 선택된 줄
+    /// (AXSelected)이 나타났는지로 본다 (화면 읽기용 숨은 트리는 바로 바뀌지 않는다).
+    /// 하나만 골랐을 때만, Figma가 앞에 있을 때만, 글자를 입력하는 중이 아닐 때만 한다.
+    private func revealSelection(_ pane: Pane) {
+        pane.revealTries -= 1
+        guard let sel = FigmaReader.selection(in: pane.element) else { log("reveal: selection unreadable"); return }
+        guard sel.count == 1 else { pane.revealTries = 0; return }
+        guard let list = FigmaReader.panelRows(in: pane.element), list.rows.count > 1 else { log("reveal: list not drawn yet"); return }
+        pane.revealTries = 0
+        let view = list.panel.insetBy(dx: 0, dy: 24)
+        func inView(_ r: FigmaReader.PanelRow) -> Bool { view.contains(CGPoint(x: r.frame.midX, y: r.frame.midY)) }
+        if let row = list.rows.first(where: { $0.selected }) {
+            if inView(row) { trace("selected layer already visible: \(row.title)"); return }
+            log("reveal \(row.title): scrolled=\(AXUIElementPerformAction(row.element, "AXScrollToVisible" as CFString) == .success)")
+            return
+        }
+        guard figma?.isActive == true, !isTyping(), canToggleUI, let target = FigmaReader.focusTarget(in: pane.element) else {
+            log("reveal: skipped (front=\(figma?.isActive == true) typing=\(isTyping()) busy=\(!canToggleUI))"); return
+        }
+        uiToggleBusyUntil = ProcessInfo.processInfo.systemUptime + 1.2
+        AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let pid = figmaPid, element = pane.element, tab: CGKeyCode = 48
+        func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+        func selectedRow() -> FigmaReader.PanelRow? { FigmaReader.panelRows(in: element)?.rows.first { $0.selected } }
+        func finish(_ how: String) {
+            let row = FigmaReader.panelRows(in: element)?.rows.first { $0.selected }
+            log("reveal: \(how) -> \(row.map { "\($0.title) y=\(Int($0.frame.minY))" } ?? "not shown")")
+        }
+        after(0.12) {
+            Engine.sendKey(tab, shift: false, to: pid)
+            after(0.2) {
+                if selectedRow() != nil {
+                    Engine.sendKey(tab, shift: true, to: pid)
+                    after(0.2) { finish("tab, shift-tab") }
+                } else {
+                    Engine.sendKey(tab, shift: true, to: pid)
+                    after(0.2) {
+                        if selectedRow() != nil {
+                            Engine.sendKey(tab, shift: false, to: pid)
+                            after(0.2) { finish("shift-tab, tab") }
+                        } else { finish("no move") }
+                    }
+                }
+            }
+        }
+    }
+    typealias Selection = FigmaReader.Selection
+
+    /// 키 하나를 Figma에만 보낸다.
+    static func sendKey(_ code: CGKeyCode, shift: Bool, to pid: pid_t) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        var steps: [(CGKeyCode, Bool, CGEventFlags)] = [(code, true, shift ? .maskShift : []), (code, false, shift ? .maskShift : [])]
+        if shift { steps.insert((56, true, .maskShift), at: 0); steps.append((56, false, [])) }
+        for (c, down, flags) in steps {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: c, keyDown: down) else { continue }
+            event.flags = flags
+            event.postToPid(pid)
+        }
     }
 
     private func isEditingText(in pane: Pane) -> Bool {
