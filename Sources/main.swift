@@ -465,6 +465,7 @@ final class Pane {
     var outSince: TimeInterval?
     var regionsKnown = false
     var via = OpenedVia.expandButton
+    var expandRetry = 0             // 펼치기를 눌렀는데 안 펼쳐져서 다른 방법으로 다시 시도한 횟수
     // 처음 본 화면을 최소화 모드로 맞추는 작업 (화면마다 한 번만)
     var defaultDone = false
     var firstSeen: TimeInterval = 0
@@ -711,6 +712,9 @@ final class Engine {
     private var figmaAlive = false
     private var figmaFront = false
     private var figmaPid: pid_t = 0
+    /// 시험용: LAYERHOVER_FAKE_DEAD_EXPAND=1 이면 펼치기를 누른 척만 한다 (Figma가 누르기를 무시하는 경우를 흉내 낸다).
+    /// 2 면 다시 찾은 버튼도 누른 척만 해서 마지막 방법(⇧⌘\\)까지 간다. 보통 때는 0.
+    static let deadPress = Int(ProcessInfo.processInfo.environment["LAYERHOVER_FAKE_DEAD_EXPAND"] ?? "") ?? 0
     private var lastAppCheck: TimeInterval = 0
 
     init() {
@@ -931,26 +935,31 @@ final class Engine {
     private var uiToggleBusyUntil: TimeInterval = 0
     private var canToggleUI: Bool { ProcessInfo.processInfo.systemUptime >= uiToggleBusyUntil }
 
-    private func toggleUI(focusing pane: Pane) -> Bool {
+    /// minimize 가 true 면 ⌘\ 대신 ⇧⌘\ (Minimize UI 를 켜고 끄는 Figma 단축키)를 보낸다.
+    private func toggleUI(focusing pane: Pane, minimize: Bool = false) -> Bool {
         guard canToggleUI else { return false }
         uiToggleBusyUntil = ProcessInfo.processInfo.systemUptime + 0.6
         guard let target = FigmaReader.focusTarget(in: pane.element) else { log("focus target not found"); return false }
         AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Engine.sendShowHideUI() }
+        let pid = figmaPid
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Engine.sendShowHideUI(shift: minimize, to: minimize ? pid : nil) }
         return true
     }
 
-    static func sendShowHideUI() {
+    /// to: 주면 그 앱에만 보낸다 (⇧⌘\\ 는 Figma에만 — 다른 앱이 앞에 있어도 엉뚱한 앱에 가지 않게).
+    static func sendShowHideUI(shift: Bool = false, to pid: pid_t? = nil) {
         let source = CGEventSource(stateID: .hidSystemState)
-        let command: CGKeyCode = 55, backslash: CGKeyCode = 42
-        let steps: [(CGKeyCode, Bool, CGEventFlags)] = [
-            (command, true, .maskCommand), (backslash, true, .maskCommand),
-            (backslash, false, .maskCommand), (command, false, []),
+        let command: CGKeyCode = 55, backslash: CGKeyCode = 42, shiftKey: CGKeyCode = 56
+        let held: CGEventFlags = shift ? [.maskCommand, .maskShift] : .maskCommand
+        var steps: [(CGKeyCode, Bool, CGEventFlags)] = [
+            (command, true, held), (backslash, true, held),
+            (backslash, false, held), (command, false, shift ? .maskShift : []),
         ]
+        if shift { steps.insert((shiftKey, true, .maskShift), at: 0); steps.append((shiftKey, false, [])) }
         for (code, down, flags) in steps {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { continue }
             event.flags = flags
-            event.post(tap: .cghidEventTap)
+            if let pid { event.postToPid(pid) } else { event.post(tap: .cghidEventTap) }
         }
     }
 
@@ -1034,7 +1043,7 @@ final class Engine {
         let t0 = ProcessInfo.processInfo.systemUptime
         // 빠른 길: 정기 확인 때 찾아 둔 "펼치기" 버튼을 바로 누른다. 화면 구조를 다시 읽는 데 큰 파일에서는
         // 0.1초 넘게 걸려서, 끝에 닿은 뒤 펼쳐지기까지 늦게 느껴졌다. 누르기가 실패할 때만 다시 읽는다.
-        if let cached = pane.expandElement, cached.press() {
+        if let cached = pane.expandElement, Engine.deadPress > 0 || cached.press() {
             opened = true
             pane.via = .expandButton
             log("expand (\(side) edge) cached \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms")
@@ -1064,6 +1073,7 @@ final class Engine {
             }
             pane.autoOpened = true
             pane.openedAt = now
+            pane.expandRetry = 0
             pane.regionsKnown = false; pane.outSince = nil
         }
     }
@@ -1130,6 +1140,21 @@ final class Engine {
                 pane.openedAt = now
                 return
             } else {
+                // 펼치기를 눌렀는데 펼쳐지지 않았다. Figma는 손쉬운 사용 누르기에 "성공"이라고 답하고도 아무 일도
+                // 하지 않을 때가 있다 (Figma를 다시 켠 뒤 붙잡아 둔 버튼, 또는 Figma 화면이 버튼을 다시 만든 뒤).
+                // 그래서 0.6초 안에 안 펼쳐지면 붙잡아 둔 버튼을 버리고 새로 찾은 버튼을 누르고, 그래도 안 되면
+                // Figma의 Minimize UI 단축키(⇧⌘\)를 보낸다. 접을 때는 그대로 Minimize UI 버튼을 누른다.
+                if pane.via == .expandButton, pane.expandRetry < 2, now - pane.openedAt > 0.6, layout.isMinimized {
+                    pane.expandElement = nil
+                    if pane.expandRetry == 0, let button = layout.expandButton {
+                        log("not expanded, pressing fresh expand button pressed=\(Engine.deadPress > 1 || button.press())")
+                    } else if canToggleUI {
+                        log("not expanded, minimize shortcut sent=\(toggleUI(focusing: pane, minimize: true))")
+                    } else { return }
+                    pane.expandRetry += 1
+                    pane.openedAt = now
+                    return
+                }
                 // 펼쳐지지 않았거나 사용자가 바로 다시 넣은 경우
                 if now - pane.openedAt > 2.0 { pane.autoOpened = false; log("gave up: not expanded") }
                 return
@@ -1561,6 +1586,7 @@ final class Engine {
     // 문제 해결용: 현재 인식한 화면 구조를 출력한다.
     func probe() {
         requireFrontmost = false
+        enabled = false      // 읽기만 한다 (예전에는 tick 이 처음 본 화면에 기본 최소화를 눌렀다)
         tick()
         print("trusted=\(AXIsProcessTrusted()) panes=\(panes.count)")
         for pane in panes {
