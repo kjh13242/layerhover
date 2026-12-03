@@ -186,6 +186,10 @@ func runSelfTests() -> Bool {
 
     check("선택 개수를 설명에서 읽는다", FigmaReader.selectedCount("Figma Design, 1 item selected") == 1
           && FigmaReader.selectedCount("Figma Design, 12 items selected") == 12 && FigmaReader.selectedCount("Figma Design") == 0)
+    let notes = "## 1.9.6\n- 한국어 항목\n- English item\n* 무시\n-  \n"
+    check("새로워진 점은 언어별로 고른다", WhatsNew.items(fromBody: notes, korean: true) == ["한국어 항목"]
+          && WhatsNew.items(fromBody: notes, korean: false) == ["English item"]
+          && WhatsNew.items(fromBody: "- only English", korean: true) == ["only English"])
 
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0

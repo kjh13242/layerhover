@@ -534,6 +534,7 @@ final class Pane {
     var regionsKnown = false
     var via = OpenedVia.expandButton
     var expandRetry = 0             // 펼치기를 눌렀는데 안 펼쳐져서 다른 방법으로 다시 시도한 횟수
+    var deselectAt: TimeInterval?    // 선택이 비었다고 처음 본 때 (잠깐 뒤 다시 보고 접는다)
     var bySelection = false         // 캔버스에서 무언가를 골라서 펼쳤다: 선택을 풀 때까지 펼쳐 둔다
     var revealTries = 0             // 펼친 뒤 선택한 레이어를 목록에 보이게 하는 일을 몇 번 더 볼지 (목록이 늦게 그려질 수 있다)
     // 처음 본 화면을 최소화 모드로 맞추는 작업 (화면마다 한 번만)
@@ -1242,7 +1243,17 @@ final class Engine {
             return
         }
 
-        if pane.bySelection { pane.outSince = nil; return }   // 선택을 풀 때 접는다 (watchSelection)
+        if pane.bySelection {
+            pane.outSince = nil
+            // 선택을 풀었다: 0.25초 뒤 한 번 더 보고 그래도 비어 있으면 접는다 (다른 것을 바로 고르는 중이면 그대로 둔다)
+            guard let d = pane.deselectAt, now - d >= 0.25 else { return }
+            pane.deselectAt = nil
+            if let sel = FigmaReader.selection(in: pane.element), sel.count > 0 { return }
+            pane.bySelection = false
+            pane.outSince = now - collapseDelay     // 패널 밖에 있으면 바로 접는다
+            log("selection cleared: close panels")
+            return
+        }
         guard let since = pane.outSince else {
             // 패널을 막 벗어났을 때 폭을 다시 읽는다 (사용자가 폭을 바꿨을 수 있음)
             let layout = FigmaReader.layout(of: pane.element)
@@ -1282,6 +1293,12 @@ final class Engine {
     /// 클릭(뗀 순간)이나 키가 있은 뒤 0.06초에 한 번만 선택을 읽는다 (가만히 있을 때는 읽지 않는다).
     /// 펼치는 것은 캔버스를 눌렀을 때만이다 (오른쪽 속성 패널, 도구 막대를 누르는 중에 패널이 펼쳐져 자리가 바뀌지 않게).
     /// 사용자가 직접 펼쳐 둔 화면이나 UI를 숨긴(⌘\) 화면은 건드리지 않는다.
+    /// 클릭과 키 입력 감시(AppDelegate)가 부른다: 정기 확인(바쁠 때 0.1초, 한가할 때 0.5초)을 기다리지 않고 바로 본다.
+    func selectionInput() {
+        guard enabled, openOnSelect, pageJob == nil, app != nil else { return }
+        watchSelection(mouse(), ProcessInfo.processInfo.systemUptime)
+    }
+
     private func watchSelection(_ p: CGPoint, _ now: TimeInterval) {
         let clickAge = inputAge(.leftMouseUp), keyAge = inputAge(.keyDown)
         let at = now - min(clickAge, keyAge)
@@ -1300,10 +1317,10 @@ final class Engine {
             }
             if sel.count > 0, !pane.bySelection {
                 pane.bySelection = true; log("selection \(sel.count): keep panels open")
-            } else if sel.count == 0, pane.bySelection {
-                pane.bySelection = false
-                pane.outSince = now - collapseDelay     // 패널 밖에 있으면 다음 확인에서 바로 접는다
-                log("selection cleared: close panels")
+            } else if sel.count == 0, pane.bySelection, pane.deselectAt == nil {
+                pane.deselectAt = now                   // 잠깐 뒤 다시 보고 접는다 (whileOpen)
+            } else if sel.count > 0 {
+                pane.deselectAt = nil
             }
             return
         }
@@ -1311,8 +1328,39 @@ final class Engine {
         let layout = FigmaReader.layout(of: pane.element)
         guard layout.isMinimized, let button = layout.expandButton else { return }
         for r in [layout.rightPanel, layout.toolbar, layout.filePill].compactMap({ $0 }) where r.insetBy(dx: -4, dy: -4).contains(p) { return }
+        openForSelection(pane, button, sel.count, now, "release")
+    }
+
+    /// 마우스를 누르는 순간 (떼기를 기다리지 않는다). Figma는 누를 때 고르고, 접힌 화면에서는 곧바로 오른쪽에 떠 있는 작은 속성 패널을 띄운다.
+    /// 떼고 나서 펼치면 그 작은 패널이 먼저 보이고 꽉 찬 패널이 뒤따라 두 번에 나오는 것처럼 보인다.
+    /// 그래서 누르자마자 선택이 생기는지 0.02초 간격으로 잠깐 보고, 생기면 바로 펼친다. 펼치기가 먹히지 않으면 whileOpen 이 다시 누른다.
+    func selectionPressed() {
+        guard enabled, openOnSelect, pageJob == nil, app != nil else { return }
+        let p = mouse()
+        guard let pane = panes.first(where: { $0.present && $0.defaultDone && $0.frame.contains(p) }), !pane.autoOpened else { return }
+        let layout = FigmaReader.layout(of: pane.element)
+        guard layout.isMinimized, layout.expandButton != nil else { return }
+        for r in [layout.rightPanel, layout.toolbar, layout.filePill].compactMap({ $0 }) where r.insetBy(dx: -4, dy: -4).contains(p) { return }
+        let before = FigmaReader.selection(in: pane.element)?.signature
+        pollPress(pane, before: before, tries: 10)
+    }
+
+    private func pollPress(_ pane: Pane, before: String?, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [self] in
+            guard !pane.autoOpened, pane.present else { return }
+            if let sel = FigmaReader.selection(in: pane.element), sel.count > 0, sel.signature != before || tries < 7 {
+                let layout = FigmaReader.layout(of: pane.element)
+                guard layout.isMinimized, let button = layout.expandButton else { return }
+                openForSelection(pane, button, sel.count, ProcessInfo.processInfo.systemUptime, "press")
+                return
+            }
+            if tries > 1 { pollPress(pane, before: before, tries: tries - 1) }
+        }
+    }
+
+    private func openForSelection(_ pane: Pane, _ button: AXUIElement, _ count: Int, _ now: TimeInterval, _ how: String) {
         guard button.press() else { log("select: expand press failed"); return }
-        log("selection \(sel.count): expand")
+        log("selection \(count): expand on \(how)")
         ActivityLog.shared.note(.reveal)
         pane.via = .expandButton
         pane.minimizeElement = nil
@@ -2805,6 +2853,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var statusItem: NSStatusItem!
     var timer: Timer?
     var guideWindow: NSWindow?
+    var whatsNewWindow: NSWindow?
     var settingsWindow: NSWindow?
     // 메뉴 막대 아이콘(Marks.swift)과, 아이콘을 누르면 뜨는 패널(MenuPanel.swift)
     var player: MarkPlayer!
@@ -2815,6 +2864,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 패널을 붙이는 보이지 않는 창. 연 순간 메뉴 막대 아이콘 칸 자리에 놓는다.
     /// 아이콘 칸에 직접 붙이면 온도를 켜고 끌 때 칸 폭이 바뀌어 패널이 좌우로 흔들린다.
     private var outsideClick: Any?
+    private var selectMonitor: Any?   // Figma에서 클릭을 떼거나 키를 치면 곧바로 선택을 본다 (선택하면 꺼내기)
     private var pressClosed: (time: TimeInterval, point: NSPoint)?      // 바깥 누름으로 닫은 때와 자리
     private var insideClick: Any?
     let defaults = UserDefaults.standard
@@ -2886,7 +2936,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         player.onSystemChange = { [weak self] in self?.refreshIcon() }
         WeatherService.shared.onChange = { [weak self] in self?.refreshIcon() }
         Updater.shared.onChange = { [weak self] in self?.syncMenuModel() }
-        if !uiPreview { Updater.shared.start() }
+        if !uiPreview { Updater.shared.start(); showWhatsNewIfNeeded() }
         refreshIcon()
         if weatherDemo { runWeatherDemo(); return }
         if uiPreview { showWelcomeIfNeeded(); return }
@@ -2940,6 +2990,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.engine.tick(); self.pages.tick(); self.scheduleTimer(tickNow: false)
             }
         }
+        if selectMonitor == nil {
+            // 어떤 키인지, 어디를 눌렀는지는 쓰지 않는다: 입력이 있었다는 신호로만 쓴다.
+            // Figma가 클릭에 따라 선택과 화면을 다 바꾼 뒤에 읽도록 0.1초 뒤에 본다 (바로 누르면 Figma가 펼치기를 무시할 때가 많았다).
+            selectMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .keyDown]) { [weak self] e in
+                if e.type == .leftMouseDown {     // 누르는 순간: 떠 있는 작은 패널보다 먼저 펼치려고 바로 본다
+                    if let self, self.engine.isFigmaActive { self.engine.selectionPressed() }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    guard let self, self.engine.isFigmaActive else { return }
+                    self.engine.selectionInput()
+                    self.scheduleTimer()
+                }
+            }
+        }
         engine.edgeWatch.setActive(engine.isFigmaActive && engine.enabled)
         let interval = engine.isFigmaActive || engine.pageJob != nil ? engine.tickInterval : 2.0
         guard interval != timerInterval else { return }
@@ -2963,6 +3028,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// 권한을 받고 다시 켜진 뒤 한 번, "준비됐어요"와 써 보는 법을 보여 준다.
+    /// 새 버전으로 바뀐 뒤 처음 켜지면 그 버전의 새로워진 점을 한 번 띄운다 (WhatsNew.swift).
+    /// 처음 설치한 경우에는 적어 두기만 한다 (환영 창이 대신 뜬다). 노트를 못 읽으면 조용히 넘어간다.
+    private func showWhatsNewIfNeeded() {
+        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let seen = defaults.string(forKey: WhatsNew.seenKey)
+        defaults.set(current, forKey: WhatsNew.seenKey)
+        guard let seen, !current.isEmpty, current.compare(seen, options: .numeric) == .orderedDescending else { return }
+        WhatsNew.fetchBody(version: current) { [weak self] body in
+            guard let self, let body else { return }
+            let items = WhatsNew.items(fromBody: body, korean: isKorean)
+            guard !items.isEmpty else { return }
+            // 켜지자마자 띄우지 않고 잠깐 기다린다 (다시 열린 직후 Figma로 돌아가는 중일 수 있다)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.showWhatsNew(version: current, items: items) }
+        }
+    }
+
+    func showWhatsNew(version: String, items: [String]) {
+        whatsNewWindow?.close()
+        let host = NSHostingController(rootView: WhatsNewView(version: version, items: items,
+            close: { [weak self] in self?.whatsNewWindow?.close() })
+            .background(WindowGlass().ignoresSafeArea()))
+        let w = NSWindow(contentViewController: host)
+        w.title = L("새로워진 점", "What's New")
+        w.styleMask = [.titled, .closable, .fullSizeContentView]
+        w.isOpaque = false; w.backgroundColor = .clear
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
+        w.isReleasedWhenClosed = false
+        w.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        w.standardWindowButton(.zoomButton)?.isHidden = true
+        w.delegate = self
+        w.center()
+        // 앞으로 띄우기만 한다: Figma에서 치던 키가 이 창으로 넘어오지 않게 앱을 앞으로 가져오지 않는다
+        w.orderFrontRegardless()
+        whatsNewWindow = w
+    }
+
     private func showWelcomeIfNeeded() {
         if uiPreview { runPreviewScript(); return }      // 화면 확인 모드는 설정을 바꾸지 않는다
         guard !defaults.bool(forKey: "welcomed") else { return }
@@ -3558,6 +3660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         if (notification.object as? NSWindow) === guideWindow { guideWindow = nil }
+        if (notification.object as? NSWindow) === whatsNewWindow { whatsNewWindow = nil }
         if (notification.object as? NSWindow) === settingsWindow { settingsWindow = nil }
     }
 
@@ -3711,6 +3814,21 @@ if let i = args.firstIndex(of: "--render-welcome"), args.count > i + 1 {
     let phase = args.firstIndex(of: "--phase").flatMap { args.count > $0 + 1 ? Double(args[$0 + 1]) : nil } ?? 0.5
     renderPNG(WelcomeView(model: g, demoPhase: phase, openSettings: {}, close: {}).background(Color(nsColor: .windowBackgroundColor)),
               to: args[i + 1], dark: args.contains("--dark"))
+    exit(0)
+}
+if let i = args.firstIndex(of: "--render-whatsnew"), args.count > i + 1 {
+    // 화면 확인용: 새로워진 점 창을 PNG로 저장한다. --dark
+    _ = NSApplication.shared
+    let body = """
+    - 컴포넌트를 클릭하면 접힌 패널이 바로 열리고, 선택을 풀면 다시 접혀요
+    - 패널이 열리면 고른 레이어가 왼쪽 목록에 바로 보여요
+    - 새 버전이 나오면 무엇이 바뀌었는지 이렇게 알려 드려요
+    - Clicking a component opens the collapsed panels right away, and they close when you deselect
+    - The selected layer shows in the layer list as soon as the panel opens
+    - After an update, this window tells you what changed
+    """
+    renderPNG(WhatsNewView(version: "1.9.6", items: WhatsNew.items(fromBody: body, korean: isKorean), close: {})
+                .background(Color(nsColor: .windowBackgroundColor)), to: args[i + 1], dark: args.contains("--dark"))
     exit(0)
 }
 // 업데이트 서명 검사 시험: 이 앱과 같은 인증서로 서명된 앱이면 0으로 끝난다
