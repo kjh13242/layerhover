@@ -7,7 +7,7 @@
 
 var DP = {
   N: 64,
-  hr: 0.58, k0: 0.5, tau0: 14,      // rest twinkle (taller than wide): side ray = hr · tall ray; body; tip half-angle
+  hr: 0.58, k0: 0.5, tau0: 14,      // rest twinkle (taller than wide): side ray = hr, tall ray; body; tip half-angle
   k1: 0.5, tau1: 13,                // glint: the body grows with the rays, so the core brightens instead of pinching
   rise: 4, fall: 7, dip: 3, pre: 2, gather: 0.12,   // glint timing (frames) and anticipation depth
   link: 0.7                         // half-tone thread width (a literal line: STYLE's 0.6–0.7 hairline range)
@@ -15,7 +15,7 @@ var DP = {
 
 // Star centres (pt): the real sky (gnomonic projection, north up) turned 9° and fitted to the live area, each centre
 // on a 2× pixel centre so the tall and side rays render crisp. Dubhe sits 0.5 pt left of its true place so its glint
-// clears Merak. a = rest tall ray by magnitude; b = side ray where it has to be held in (default a · hr): Mizar's
+// clears Merak. a = rest tall ray by magnitude; b = side ray where it has to be held in (default a, hr): Mizar's
 // side tips are what Alioth's and Alkaid's glints pass closest to, so it grows tall instead of wide.
 var DP_STARS = [
   { p: [2.75, 13.25], a: 1.94 },   // 0 Alkaid  1.9

@@ -98,7 +98,7 @@ function program(n, group) {
     group.map((g) => `__I[${JSON.stringify(g.id)}] = (function () {\n${g.src}\nreturn ICON;\n})();`).join('\n') +
     '\nreturn __I;\n}';
   // Figma 쪽 실행기는 큰 코드를 다시 포맷하므로 코드 글자가 아니라 "그려지는 결과"를 확인한다:
-  // 모든 아이콘·모든 장면의 SVG 문자열을 이어 붙인 해시.
+  // 모든 아이콘, 모든 장면의 SVG 문자열을 이어 붙인 해시.
   const icons = vm.runInNewContext('(' + run + ')()', {});
   let all = '';
   for (const id of Object.keys(icons)) for (let i = 0; i < icons[id].frames; i++) all += icons[id].at(i / icons[id].frames) + '\n';

@@ -1,4 +1,4 @@
-// 목련 (Magnolia) — variant B · elegance first.
+// 목련 (Magnolia) — variant B, elegance first.
 // A white magnolia in bloom at the tip of a bare twig, with one furry brush-tip bud (목필) on a node.
 // The goblet: two broad outer tepals cup the bloom and flare open at the lip into softly pointed tips;
 // the cupped inner tepal stands between them as a tall spoon. Overlaps are carved by tapered gaps that
@@ -86,8 +86,8 @@ var MAGNOLIA_B = (function () {
   // ── the bloom, local frame: origin = bottom of the cup, up = −y ─────────────────────────────────
   // inner tepal: a tall cupped spoon standing in the V
   var F_D = spoon(10.6, 1.55, 1.55, 0.72, 0.5, 0.2);
-  // outer tepals: segments 1 bottom · 2 bowl · 3 flank opening into the lip · 4 tip, outer side · 5 up to a
-  // softly pointed apex · 6 apex → inner shoulder · 7 shoulder · 8 inner rim back to the base.
+  // outer tepals: segments 1 bottom, 2 bowl, 3 flank opening into the lip, 4 tip, outer side, 5 up to a
+  // softly pointed apex, 6 apex → inner shoulder, 7 shoulder, 8 inner rim back to the base.
   // R is in front of everything; L is behind R.
   var R_D = 'M-0.5 0.6' +
     'C0.0 0.62 0.45 0.6 0.9 0.55' +
@@ -117,7 +117,7 @@ var MAGNOLIA_B = (function () {
   var DIR0 = rot(0, 0, TILT)(0, -1);                          // the bloom's axis, pointing up
 
   // the twig: one spiral stroke — almost level at the cut end, its curvature growing steadily until it
-  // stands up into the stalk: direction a(s) = A_BASE + (A_END − A_BASE)·(s/S)^3.5
+  // stands up into the stalk: direction a(s) = A_BASE + (A_END − A_BASE), (s/S)^3.5
   var A_BASE = 2 * Math.PI / 180, A_END = Math.atan2(DIR0[1], DIR0[0]);
   function spiral(S, n) {
     var pts = [[0, 0]], q = [0, 0];
@@ -144,7 +144,7 @@ var MAGNOLIA_B = (function () {
   var GAP = 0.75;
 
   // ── motion: a gust drives a chain of damped springs, precomputed once ───────────────────────────
-  // a1 twig bend (deg) · a2 bloom lag about its stalk · a3 outer tepals flutter · a4 bud nod
+  // a1 twig bend (deg), a2 bloom lag about its stalk, a3 outer tepals flutter, a4 bud nod
   function wind(t) { return bump(t, 0.47, 0.545, 0.565, 0.66) + 0.42 * bump(t, 0.655, 0.705, 0.715, 0.8); }
   var SIM = (function () {
     var SUBS = 40, secs = FRAMES / 8, dt = secs / FRAMES / SUBS, out = [];
@@ -170,7 +170,7 @@ var MAGNOLIA_B = (function () {
     return [0, 1, 2, 3].map(function (j) { return lerp(A[j], B[j], k) * settle; });
   }
 
-  // the twig bends about its cut end: each point turns by a1·s^1.6, s = position along the twig
+  // the twig bends about its cut end: each point turns by a1, s^1.6, s = position along the twig
   var AX = nrm(sub(J0, BASE)), AXL = dist(BASE, J0);
   function twigBend(a1) {
     return function (x, y) {

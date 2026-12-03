@@ -44,7 +44,7 @@ function poseAt(K, s) {
 // ── key poses ────────────────────────────────────────────────────────────────────────────────────
 // Local coords: x = 0 at the crest station, y = 0 at the water, up is −. Every pose is a crest with a lip,
 // drawn with the same nine anchors in the same roles, so in-betweens never have to grow a lip out of nothing:
-//   foot · crest · outer lip (front) · outer lip (low) · tip · underside · hollow top · hollow wall · trough
+//   foot, crest, outer lip (front), outer lip (low), tip, underside, hollow top, hollow wall, trough
 // A hook: the crest pitches a tongue of water forward and down over a wide, shallow hollow.
 // (cx, cy) = crest top; reach = how far the tongue throws; th = lip thickness; drop = how far the tip falls;
 // back / front = distance from the crest to the foot / to the trough.

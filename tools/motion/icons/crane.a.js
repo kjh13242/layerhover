@@ -32,7 +32,7 @@ var CR_HEAD = 'M11.05 3.55C10.85 2.55 11.45 1.75 12.3 1.72C13.0 1.7 13.5 2.15 13
 
 function crScene(fr) {
   var bowK = CR_BOW;
-  // wing dance: 0–10 rest · 10–24 wings rise and spread (neck lifts) · 24–34 held, one soft lift · 34–50 fold · 50–64 rest
+  // wing dance: 0–10 rest, 10–24 wings rise and spread (neck lifts), 24–34 held, one soft lift, 34–50 fold, 50–64 rest
   var w = bowK ? 0.35 * crTrk(fr, [[0, 0], [12, 0], [26, 1, easeInOut], [36, 1], [52, 0, easeInOut], [64, 0]])
                : crTrk(fr, [[0, 0], [10, 0], [24, 1, easeInOut], [28, 1.06], [33, 0.97], [50, 0, easeInOut], [64, 0]]);
   var bow = bowK ? crTrk(fr, [[0, 0], [10, 0], [24, 1, easeInOut], [34, 1], [50, 0, easeInOut], [64, 0]]) : 0;

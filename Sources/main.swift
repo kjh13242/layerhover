@@ -20,7 +20,7 @@ func L(_ ko: String, _ en: String) -> String { isKorean ? ko : en }
 
 let args = CommandLine.arguments
 let verbose = args.contains("--verbose") || args.contains("--simulate")
-/// 화면 확인용: LAYERHOVER_UI_PREVIEW=1 로 켜면 손쉬운 사용 권한 없이도 아이콘·패널·환영 창을 권한이 있는 것처럼 보여 준다.
+/// 화면 확인용: LAYERHOVER_UI_PREVIEW=1 로 켜면 손쉬운 사용 권한 없이도 아이콘, 패널, 환영 창을 권한이 있는 것처럼 보여 준다.
 /// Figma를 다루는 동작(패널 꺼내기, 단축키)은 돌리지 않는다. 설치된 앱과 함께 켜도 서로 부딪히지 않는다.
 let uiPreview = ProcessInfo.processInfo.environment["LAYERHOVER_UI_PREVIEW"] == "1"
 func uiTrusted() -> Bool { uiPreview || AXIsProcessTrusted() }
@@ -42,7 +42,7 @@ enum AXTrust {
     }
 }
 /// 날씨 장면 시험용 (화면 확인 모드에서만): LAYERHOVER_UI_PREVIEW=1 LAYERHOVER_WEATHER_DEMO=1 로 켜면
-/// 위치·날씨를 받지 않고 8개 장면을 예시 온도와 함께 6초씩 돌려 보여 준다. 설치된 앱과 함께 켜 둘 수 있다.
+/// 위치, 날씨를 받지 않고 8개 장면을 예시 온도와 함께 6초씩 돌려 보여 준다. 설치된 앱과 함께 켜 둘 수 있다.
 let weatherDemo = uiPreview && ProcessInfo.processInfo.environment["LAYERHOVER_WEATHER_DEMO"] == "1"
 var weatherDemoScene: (mark: String, temp: Int) = ("wx-clear", 24)
 // 문제가 생겼을 때 원인을 볼 수 있게 동작 기록을 ~/Library/Logs/Layerhover.log 에 남긴다.
@@ -115,7 +115,7 @@ extension AXUIElement {
     var domID: String { value("AXDOMIdentifier") as? String ?? "" }
     var domClasses: [String] { value("AXDOMClassList") as? [String] ?? [] }
     /// 여러 속성을 요청 하나로 묻는다. Figma(Electron)는 요청마다 드는 비용이 커서, 한 요소의 속성을 하나씩 물을 때보다
-    /// 한 번에 묻는 편이 훨씬 싸다 (같은 화면 구조 읽기에서 요청 수 3분의 1, Figma 본체 CPU 57%↓). 없는 속성·실패는 nil.
+    /// 한 번에 묻는 편이 훨씬 싸다 (같은 화면 구조 읽기에서 요청 수 3분의 1, Figma 본체 CPU 57%↓). 없는 속성, 실패는 nil.
     func values(_ names: [String]) -> [AnyObject?] {
         var out: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(self, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &out) == .success,
@@ -126,7 +126,7 @@ extension AXUIElement {
             return v
         }
     }
-    /// 화면 구조를 걸을 때 쓰는 네 가지(역할·DOM 클래스·DOM id·자식)를 요청 하나로.
+    /// 화면 구조를 걸을 때 쓰는 네 가지(역할, DOM 클래스, DOM id, 자식)를 요청 하나로.
     var snap: AXSnap {
         let v = values([kAXRoleAttribute, "AXDOMClassList", "AXDOMIdentifier", kAXChildrenAttribute])
         return AXSnap(role: v[0] as? String ?? "", classes: v[1] as? [String] ?? [], id: v[2] as? String ?? "",
@@ -143,9 +143,9 @@ extension AXUIElement {
 
 func hasClass(_ classes: [String], _ part: String) -> Bool { classes.contains { $0.contains(part) } }
 
-/// 한 요소의 역할·DOM 클래스·DOM id·자식 (AXUIElement.snap 으로 한 번에 읽는다)
+/// 한 요소의 역할, DOM 클래스, DOM id, 자식 (AXUIElement.snap 으로 한 번에 읽는다)
 struct AXSnap { let role: String; let classes: [String]; let id: String; let children: [AXUIElement] }
-/// 위치·크기 값 두 개를 사각형으로. 어느 하나라도 없으면 nil.
+/// 위치, 크기 값 두 개를 사각형으로. 어느 하나라도 없으면 nil.
 func axRect(_ p: AnyObject?, _ s: AnyObject?) -> CGRect? {
     guard let p, let s, CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
     var pt = CGPoint.zero, sz = CGSize.zero
@@ -168,7 +168,7 @@ struct PaneLayout {
     var rightPanel: CGRect?           // 펼쳐진 오른쪽 패널
     var toolbar: CGRect?              // 아래쪽 가운데 도구 막대
     var filePill: CGRect?             // UI가 접혀 있을 때 왼쪽 위의 파일 이름 칸 (페이지 버튼을 그 아래 같은 폭으로 둔다)
-    var floating = false              // 메뉴·팝업·색상 선택기 같은 떠 있는 UI가 열려 있음
+    var floating = false              // 메뉴, 팝업, 색상 선택기 같은 떠 있는 UI가 열려 있음
     var menuElsewhere = false         // 떠 있는 층(web_stacking) 밖에서 메뉴를 찾음 (빠른 확인으로는 못 보는 자리)
     var stackParent: AXUIElement?     // 떠 있는 층들의 부모. 0.5초마다 이 아래만 빠르게 본다
     var loaded = false                // 편집 화면의 패널 구조가 만들어져 있음 (로딩 중이 아님)
@@ -224,7 +224,7 @@ final class PageBook {
         fromDisk = true
     }
 
-    /// 뒤로·앞으로 기록은 50개까지만 둔다.
+    /// 뒤로, 앞으로 기록은 50개까지만 둔다.
     func trimHistory() {
         if back.count > 50 { back.removeFirst(back.count - 50) }
         if forward.count > 50 { forward.removeFirst(forward.count - 50) }
@@ -253,7 +253,7 @@ enum FigmaReader {
     }
 
     /// 펼쳐진 왼쪽 패널에서 페이지 목록을 읽는다. 패널이 접혀 있으면 nil.
-    /// 레이어 목록·캔버스·접근성용 문서 트리처럼 큰 부분은 건너뛴다.
+    /// 레이어 목록, 캔버스, 접근성용 문서 트리처럼 큰 부분은 건너뛴다.
     /// 파일 주소(https://www.figma.com/design/<고유값>/이름)의 고유값. 이름이 같은 파일도 서로 다르다.
     static func fileID(of webArea: AXUIElement) -> String? {
         guard let url = webArea.value("AXURL") as? URL, url.host?.hasSuffix("figma.com") == true else { return nil }
@@ -345,8 +345,8 @@ enum FigmaReader {
             let role = n.role
             if role == "AXMenu" { result.floating = true; result.menuElsewhere = true; return }
             if leaves.contains(role) { return }
-            // 캔버스와, 화면 읽기 프로그램용으로 문서를 그대로 옮겨 둔 숨은 트리는 건너뛴다 (패널·버튼·메뉴가 없다).
-            // 페이지 목록·에이전트 찾기는 원래 건너뛰었는데 여기서만 들어가서, 0.5초마다 읽는 일의 40%쯤을 차지했다.
+            // 캔버스와, 화면 읽기 프로그램용으로 문서를 그대로 옮겨 둔 숨은 트리는 건너뛴다 (패널, 버튼, 메뉴가 없다).
+            // 페이지 목록, 에이전트 찾기는 원래 건너뛰었는데 여기서만 들어가서, 0.5초마다 읽는 일의 40%쯤을 차지했다.
             let id = n.id
             if id == "fullscreen-root" || id == "hidden-input-activedescendant" { return }
             let classes = n.classes
@@ -378,7 +378,7 @@ enum FigmaReader {
         return result
     }
 
-    /// 떠 있는 메뉴·팝업이 있는지만 빠르게 본다. 지난번 전체 읽기에서 찾아 둔 떠 있는 층(web_stacking)들의 부모 아래만 본다
+    /// 떠 있는 메뉴, 팝업이 있는지만 빠르게 본다. 지난번 전체 읽기에서 찾아 둔 떠 있는 층(web_stacking)들의 부모 아래만 본다
     /// (전체 읽기는 손쉬운 사용 호출이 200번쯤, 이것은 20번쯤). 층을 하나도 못 찾으면(화면이 다시 만들어졌으면) nil.
     static func popupOpen(under parent: AXUIElement, pane: CGRect) -> Bool? {
         var sawLayer = false
@@ -441,7 +441,7 @@ enum FigmaReader {
         return Int(s[r]) ?? 0
     }
 
-    /// 왼쪽 패널 안의 줄(레이어·페이지) 이름과 자리. 레이어 목록은 보이는 근처의 줄만 그려 두므로 다 나오지 않는다.
+    /// 왼쪽 패널 안의 줄(레이어, 페이지) 이름과 자리. 레이어 목록은 보이는 근처의 줄만 그려 두므로 다 나오지 않는다.
     struct PanelRow { var element: AXUIElement; var title: String; var frame: CGRect; var selected: Bool }
     static func panelRows(in webArea: AXUIElement) -> (panel: CGRect, rows: [PanelRow])? {
         var budget = 900
@@ -471,8 +471,8 @@ enum FigmaReader {
         return (panel, rows)
     }
 
-    /// Figma는 메뉴·팝업을 별도의 겹침 레이어에 그린다. 그 안에 눈에 보이는 크기의
-    /// 요소가 있으면 무언가 열려 있는 것으로 본다 (툴팁·알림처럼 낮은 것은 제외).
+    /// Figma는 메뉴, 팝업을 별도의 겹침 레이어에 그린다. 그 안에 눈에 보이는 크기의
+    /// 요소가 있으면 무언가 열려 있는 것으로 본다 (툴팁, 알림처럼 낮은 것은 제외).
     private static func hasFloatingContent(_ layer: AXUIElement, pane: CGRect) -> Bool {
         var budget = 150
         func walk(_ e: AXUIElement, _ depth: Int) -> Bool {
@@ -534,6 +534,7 @@ final class Pane {
     var regionsKnown = false
     var via = OpenedVia.expandButton
     var expandRetry = 0             // 펼치기를 눌렀는데 안 펼쳐져서 다른 방법으로 다시 시도한 횟수
+    var bySelection = false         // 캔버스에서 무언가를 골라서 펼쳤다: 선택을 풀 때까지 펼쳐 둔다
     var revealTries = 0             // 펼친 뒤 선택한 레이어를 목록에 보이게 하는 일을 몇 번 더 볼지 (목록이 늦게 그려질 수 있다)
     // 처음 본 화면을 최소화 모드로 맞추는 작업 (화면마다 한 번만)
     var defaultDone = false
@@ -550,11 +551,11 @@ final class Pane {
     var filePill: CGRect?
     var pageID: String?                          // 마지막으로 읽은 주소의 페이지 번호
     var agents = 0                               // Figma가 보여 주는 연결된 AI 에이전트 수
-    var popupOpen = false                        // Figma 메뉴·팝업이 열려 있다 (그동안 페이지 버튼은 비켜 준다)
+    var popupOpen = false                        // Figma 메뉴, 팝업이 열려 있다 (그동안 페이지 버튼은 비켜 준다)
     var menuElsewhere = false                    // 마지막 전체 읽기에서 떠 있는 층 밖의 메뉴를 봤다
     var stackParent: AXUIElement?                // 떠 있는 층들의 부모 (빠른 팝업 확인에 쓴다)
     var lastFullLayout: TimeInterval = 0         // 마지막으로 화면 구조 전체를 읽은 때
-    var needsLayout = false                      // 창·화면이 움직여서 도구 막대·파일 칸 자리를 다시 읽어야 한다
+    var needsLayout = false                      // 창, 화면이 움직여서 도구 막대, 파일 칸 자리를 다시 읽어야 한다
     var agentsButton: AXUIElement?               // 찾아 둔 에이전트 단추 (2초마다 이름만 다시 읽는다)
     var lastAgentWalk: TimeInterval = -10        // 에이전트 단추를 화면에서 마지막으로 찾은 때
     // 패널이 펼쳐지고 접히는 순간을 바로 알아채려고 붙잡아 두는 버튼들.
@@ -571,7 +572,7 @@ final class Pane {
     var settlingUntil: TimeInterval = 0
     // Layerhover가 접기를 누른 직후: 이 시각까지는 매 확인(0.04초)마다 붙잡아 둔 접기 버튼이 사라졌는지 본다
     // (버튼 하나만 묻는 가벼운 확인). 사라진 순간이 실제로 접힌 순간이라, 그때 구조를 읽어 페이지 버튼을 돌려놓는다.
-    // 누르기·키 입력 없이 Layerhover가 스스로 바꾼 것이라, 이 표시가 없으면 조용한 빠르기(2초)로만 알아챈다.
+    // 누르기, 키 입력 없이 Layerhover가 스스로 바꾼 것이라, 이 표시가 없으면 조용한 빠르기(2초)로만 알아챈다.
     var collapseUntil: TimeInterval = 0
     var pendingTitle: (String, TimeInterval)?    // 방금 누른 페이지: 주소가 바뀌면 그 번호를 이 이름으로 배운다
     enum Mode { case unknown, minimized, expanded, hidden }
@@ -609,11 +610,11 @@ final class PageJob {
 
 enum PageMove { case jump, back, forward }
 
-/// Figma를 읽는 빠르기. 화면 구조(패널·팝업·창 자리·주소)는 사용자가 누르거나 키를 칠 때 바뀌고,
+/// Figma를 읽는 빠르기. 화면 구조(패널, 팝업, 창 자리, 주소)는 사용자가 누르거나 키를 칠 때 바뀌고,
 /// 마우스를 움직이기만 하거나 가만히 있을 때는 거의 바뀌지 않는다. 예전에는 늘 같은 간격으로 읽어서,
-/// Figma를 앞에 두고 아무것도 하지 않아도 Layerhover CPU 1.5%·Figma CPU 1.6%p를 썼다.
+/// Figma를 앞에 두고 아무것도 하지 않아도 Layerhover CPU 1.5%, Figma CPU 1.6%p를 썼다.
 enum ReadPace: Equatable {
-    case busy   // 누르거나 키를 친 뒤 2초 안, 또는 무언가 진행 중 (패널이 열려 있음·바뀌는 중·페이지 이동 중): 예전과 같은 빠르기
+    case busy   // 누르거나 키를 친 뒤 2초 안, 또는 무언가 진행 중 (패널이 열려 있음, 바뀌는 중, 페이지 이동 중): 예전과 같은 빠르기
     case calm   // 그 밖: 마우스만 움직이거나 잠깐 쉬는 중. 입력 없이도 바뀔 수 있는 것만 가끔 다시 본다
     case away   // 30초 넘게 아무 입력이 없음
 
@@ -622,14 +623,14 @@ enum ReadPace: Equatable {
         return anyAge > 30 ? .away : .calm
     }
     private func pick(_ b: TimeInterval, _ c: TimeInterval, _ a: TimeInterval) -> TimeInterval { self == .busy ? b : self == .calm ? c : a }
-    var refresh: TimeInterval { pick(0.7, 4, 15) }      // 화면(탭·분할) 목록
-    var frames: TimeInterval { pick(0.11, 2, 10) }      // 창·화면 자리, 붙잡아 둔 버튼
+    var refresh: TimeInterval { pick(0.7, 4, 15) }      // 화면(탭, 분할) 목록
+    var frames: TimeInterval { pick(0.11, 2, 10) }      // 창, 화면 자리, 붙잡아 둔 버튼
     var address: TimeInterval { pick(0.2, 1, 10) }      // 주소의 페이지 번호
-    var watch: TimeInterval { pick(0.5, 4, 15) }        // 떠 있는 메뉴·팝업
+    var watch: TimeInterval { pick(0.5, 4, 15) }        // 떠 있는 메뉴, 팝업
     var layout: TimeInterval { pick(3, 15, 60) }        // 화면 구조 전체
     var agentWalk: TimeInterval { pick(6, 12, 60) }     // 에이전트 단추 다시 찾기
     var rows: TimeInterval { pick(6, 20, 120) }         // 펼친 패널의 페이지 목록
-    /// 확인 주기. 누른 것·키 친 것을 0.1초 안에 알아채려고 이만큼은 깨어난다.
+    /// 확인 주기. 누른 것, 키 친 것을 0.1초 안에 알아채려고 이만큼은 깨어난다.
     /// 포인터를 가까이서 봐야 할 때만 Engine.quickTick(0.04초)으로 당긴다. 한 번 깨어나 확인하는 데 드는 고정 비용이
     /// 0.65ms쯤이라(읽을 것이 없어도), 예전처럼 늘 0.04초로 돌면 그것만으로 CPU 1.6%를 썼다.
     var tick: TimeInterval { self == .away ? 0.5 : 0.1 }
@@ -730,7 +731,7 @@ final class Engine {
     // 읽는 빠르기 (ReadPace 설명 참고)
     /// 그 종류의 입력이 마지막으로 있은 뒤 흐른 시간. 시험에서 바꿔 끼울 수 있게 둔다. (값만 읽는다: 어떤 키인지는 보지 않는다)
     var inputAge: (CGEventType) -> TimeInterval = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }
-    /// 화면 구조를 바꿀 수 있는 입력: 누르기·끌기·키. (마우스 이동·스크롤·확대는 구조를 바꾸지 않는다)
+    /// 화면 구조를 바꿀 수 있는 입력: 누르기, 끌기, 키. (마우스 이동, 스크롤, 확대는 구조를 바꾸지 않는다)
     static let structuralInputs: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .keyDown]
     static let anyInput = CGEventType(rawValue: ~0)!
     private(set) var pace = ReadPace.busy
@@ -738,7 +739,7 @@ final class Engine {
     private var lastMove: TimeInterval = 0      // 마우스가 감시하는 끝 가까이에서 마지막으로 움직인 때 (끝 감시를 못 쓸 때는 어디서든)
     /// 포인터를 가까이서 봐야 할 때의 확인 주기: 끝으로 달려가는 속도를 재고(미리 누르기), 펼친 패널에서 벗어나는지 본다.
     static let quickTick: TimeInterval = 0.04
-    private static let slack: TimeInterval = 0.02   // 확인이 0.1초마다일 때 0.11초·0.2초짜리 읽기가 한 박자씩 밀리지 않게
+    private static let slack: TimeInterval = 0.02   // 확인이 0.1초마다일 때 0.11초, 0.2초짜리 읽기가 한 박자씩 밀리지 않게
     private var cameFromBackground = true       // Figma가 막 앞으로 나왔다 (또는 처음 확인한다): 곧바로 다 읽는다
     /// 확인 주기를 당겨야 할 일이 확인 사이에 생겼을 때 (패널을 막 펼쳤을 때, 페이지 이동을 시작할 때) 불린다.
     var onHurry: (() -> Void)?
@@ -748,7 +749,7 @@ final class Engine {
 
     /// 지금 필요한 확인 주기. 포인터를 가까이서 봐야 할 때만 0.04초:
     ///  - 마우스가 감시하는 끝 가까이에서 움직이는 동안 (끝으로 달려가는 속도를 잰다. 끝 감시를 못 쓸 때는 어디서 움직이든)
-    ///  - 패널을 펼쳐 둔 동안·끝에 머무는 동안·패널이 바뀌는 동안·처음 본 화면을 접는 동안·페이지 이동 중
+    ///  - 패널을 펼쳐 둔 동안, 끝에 머무는 동안, 패널이 바뀌는 동안, 처음 본 화면을 접는 동안, 페이지 이동 중
     /// 그 밖에는 바쁘든 조용하든 0.1초 (읽는 간격은 따로 정한다), 자리를 비우면 0.5초.
     var tickInterval: TimeInterval {
         let now = ProcessInfo.processInfo.systemUptime
@@ -775,9 +776,9 @@ final class Engine {
 
     private var figma: NSRunningApplication?
     private var lastLookup: TimeInterval = -10
-    // Figma가 켜져 있는지·앞에 있는지. NSRunningApplication 의 isTerminated·isActive 는 부를 때마다 시스템 앱 목록
+    // Figma가 켜져 있는지, 앞에 있는지. NSRunningApplication 의 isTerminated, isActive 는 부를 때마다 시스템 앱 목록
     // (LaunchServices)에 물어보는 일이 잦아서, 0.04초 확인마다 여러 번 부르면 Layerhover CPU의 4분의 1쯤을 썼다.
-    // 앱 전환·실행·종료 알림으로만 바꾸고, 2초에 한 번 실제 값과 맞춰 본다 (알림을 놓쳐도 곧 바로잡히게).
+    // 앱 전환, 실행, 종료 알림으로만 바꾸고, 2초에 한 번 실제 값과 맞춰 본다 (알림을 놓쳐도 곧 바로잡히게).
     private var figmaAlive = false
     private var figmaFront = false
     private var figmaPid: pid_t = 0
@@ -807,7 +808,7 @@ final class Engine {
             guard let self, let a = figmaIn(n), a.processIdentifier == figmaPid else { return }
             figmaAlive = false; figmaFront = false
         }
-        // 누르거나 키를 치지 않아도 창 자리가 바뀌는 일: 데스크톱(Space) 전환, 화면 구성 변경(모니터 연결·해제·해상도), 잠에서 깨어남.
+        // 누르거나 키를 치지 않아도 창 자리가 바뀌는 일: 데스크톱(Space) 전환, 화면 구성 변경(모니터 연결, 해제, 해상도), 잠에서 깨어남.
         // 그 직후 3초는 바쁜 빠르기로 다시 읽는다 (조용할 때는 창 자리를 2초에 한 번만 보기 때문에).
         let reread: (Notification) -> Void = { [weak self] _ in
             guard let self else { return }
@@ -827,7 +828,7 @@ final class Engine {
     private(set) var windowFrame: CGRect?   // Figma 창 (페이지 버튼 그림자가 창 밖으로 나가지 않게 자른다)
     private var windowElement: AXUIElement?
 
-    /// 창 크기·분할 경계가 바뀌는 것을 매 확인(0.04초)마다 본다. 화면 목록 전체를 다시 읽는 것(0.7초마다)과 달리
+    /// 창 크기, 분할 경계가 바뀌는 것을 매 확인(0.04초)마다 본다. 화면 목록 전체를 다시 읽는 것(0.7초마다)과 달리
     /// 이미 아는 화면의 위치만 읽어서 가볍다. 바뀌면 페이지 버튼 위치를 바로 다시 맞춘다.
     private func trackFrames() {
         var changed = false
@@ -857,7 +858,7 @@ final class Engine {
         if changed { onPagesChanged?() }
     }
 
-    /// 화면 구조를 읽어 패널 상태·도구 막대 위치·팝업 여부를 갱신한다. 바뀐 것이 있으면 true.
+    /// 화면 구조를 읽어 패널 상태, 도구 막대 위치, 팝업 여부를 갱신한다. 바뀐 것이 있으면 true.
     @discardableResult
     private func updateLayout(_ pane: Pane) -> Bool {
         var changed = false
@@ -931,7 +932,7 @@ final class Engine {
         }
         let slack = Engine.slack
         if now - lastRefresh > pace.refresh - slack { refreshPanes(); lastRefresh = now }
-        // 창 위치·버튼 상태는 바쁠 때 0.12초마다 본다 (Figma에 묻는 일이라 0.04초마다 하면 CPU를 꽤 쓴다).
+        // 창 위치, 버튼 상태는 바쁠 때 0.12초마다 본다 (Figma에 묻는 일이라 0.04초마다 하면 CPU를 꽤 쓴다).
         // 페이지 이동 중이거나 패널이 막 바뀌는 중에는 매번 본다. 마우스 확인은 아래에서 매번 한다.
         if pageJob != nil || panes.contains(where: { now < $0.settlingUntil || now < $0.collapseUntil }) || now - lastFrameTrack >= pace.frames - slack {
             trackFrames(); lastFrameTrack = now
@@ -950,6 +951,7 @@ final class Engine {
         if moveAge < 0.5 && (!edgeWatch.running || edges.contains { abs($0 - p.x) <= EdgeWatch.wakeZone }) {
             lastMove = max(lastMove, now - moveAge)
         }
+        if openOnSelect, pageJob == nil { watchSelection(p, now) }
         for pane in panes where pane.present && pageJob?.pane !== pane {
             if !pane.defaultDone {
                 if minimizeByDefault { applyDefault(pane, now) } else { pane.defaultDone = true }
@@ -1085,7 +1087,7 @@ final class Engine {
         // 미리 누르기 ("바로"일 때만): 마우스가 화면 왼쪽 끝으로 빠르게 달려가고 있으면 닿기 직전에 누른다.
         // Figma가 패널을 그리는 데 0.25~0.35초 걸려서, 닿은 뒤에 누르면 한 박자 늦게 느껴진다.
         // 미리 누르기와 그 속도 재기는 0.04초 정기 확인에서만 한다. 마우스 이벤트(몇 ms 간격)로 재면 판단이 예전보다
-        // 훨씬 자주·일찍 일어나서, 끝 가까이에서 멈추려던 손놀림에도 패널이 열릴 수 있다. 이벤트로는 실제로 닿았는지만 본다.
+        // 훨씬 자주, 일찍 일어나서, 끝 가까이에서 멈추려던 손놀림에도 패널이 열릴 수 있다. 이벤트로는 실제로 닿았는지만 본다.
         var heading = false
         if !fromEvent {
             let vx: CGFloat = pane.lastX.map { now > pane.lastT ? ($0 - p.x) / CGFloat(now - pane.lastT) : 0 } ?? 0   // 왼쪽으로 가는 속도 (pt/초)
@@ -1143,6 +1145,8 @@ final class Engine {
             pane.autoOpened = true
             pane.openedAt = now
             pane.expandRetry = 0
+            pane.bySelection = false
+            pane.revealTries = 40           // 목록이 그려지는 대로 (0.04초마다, 최대 1.6초) 선택한 레이어를 보이게 한다
             pane.regionsKnown = false; pane.outSince = nil
         }
     }
@@ -1197,13 +1201,13 @@ final class Engine {
     }
 
     private func whileOpen(_ pane: Pane, _ p: CGPoint, _ now: TimeInterval) {
+        if pane.revealTries > 0, pageJob?.pane !== pane { revealSelection(pane) }
         guard now - pane.openedAt >= settleTime else { return }
         if !pane.regionsKnown {
             let layout = FigmaReader.layout(of: pane.element)
             if layout.isExpanded {
                 storeRegions(pane, layout)
                 log("panels: leftMaxX=\(pane.leftMaxX.map { "\(Int($0))" } ?? "-") rightMinX=\(pane.rightMinX.map { "\(Int($0))" } ?? "-")")
-                pane.revealTries = 4
             } else if pane.via == .showUI, let button = layout.expandButton {
                 // UI를 다시 보이게 했더니 접힌(Minimize UI) 상태로 돌아온 경우: 마저 펼친다.
                 log("shown but minimized, expanding pressed=\(button.press())")
@@ -1212,9 +1216,9 @@ final class Engine {
             } else {
                 // 펼치기를 눌렀는데 펼쳐지지 않았다. Figma는 손쉬운 사용 누르기에 "성공"이라고 답하고도 아무 일도
                 // 하지 않을 때가 있다 (Figma를 다시 켠 뒤 붙잡아 둔 버튼, 또는 Figma 화면이 버튼을 다시 만든 뒤).
-                // 그래서 0.6초 안에 안 펼쳐지면 붙잡아 둔 버튼을 버리고 새로 찾은 버튼을 누르고, 그래도 안 되면
+                // 그래서 0.45초 안에 안 펼쳐지면 붙잡아 둔 버튼을 버리고 새로 찾은 버튼을 누르고, 그래도 안 되면
                 // Figma의 Minimize UI 단축키(⇧⌘\)를 보낸다. 접을 때는 그대로 Minimize UI 버튼을 누른다.
-                if pane.via == .expandButton, pane.expandRetry < 2, now - pane.openedAt > 0.6, layout.isMinimized {
+                if pane.via == .expandButton, pane.expandRetry < 2, now - pane.openedAt > 0.45, layout.isMinimized {
                     pane.expandElement = nil
                     if pane.expandRetry == 0, let button = layout.expandButton {
                         log("not expanded, pressing fresh expand button pressed=\(Engine.deadPress > 1 || button.press())")
@@ -1230,7 +1234,6 @@ final class Engine {
                 return
             }
         }
-        if pane.revealTries > 0, pageJob?.pane !== pane { revealSelection(pane) }
         if insidePanels(pane, p) || NSEvent.pressedMouseButtons != 0 {
             trace("hold: pane x=\(Int(pane.frame.minX))..\(Int(pane.frame.maxX)) mouse=(\(Int(p.x)),\(Int(p.y))) " +
                   "inside=\(insidePanels(pane, p)) buttons=\(NSEvent.pressedMouseButtons) " +
@@ -1239,6 +1242,7 @@ final class Engine {
             return
         }
 
+        if pane.bySelection { pane.outSince = nil; return }   // 선택을 풀 때 접는다 (watchSelection)
         guard let since = pane.outSince else {
             // 패널을 막 벗어났을 때 폭을 다시 읽는다 (사용자가 폭을 바꿨을 수 있음)
             let layout = FigmaReader.layout(of: pane.element)
@@ -1251,7 +1255,7 @@ final class Engine {
 
         let layout = FigmaReader.layout(of: pane.element)
         if closedByUser(pane, layout) { pane.autoOpened = false; log("already closed by user"); return }
-        // 패널에서 연 메뉴·팝업이 떠 있거나 이름을 편집하는 중이면 넣지 않고 조금 뒤에 다시 본다.
+        // 패널에서 연 메뉴, 팝업이 떠 있거나 이름을 편집하는 중이면 넣지 않고 조금 뒤에 다시 본다.
         let canClose = pane.via == .showUI ? canToggleUI : layout.minimizeButton != nil
         guard !layout.floating, !isEditingText(in: pane), canClose else {
             log("hold: floating=\(layout.floating) minimizeButton=\(layout.minimizeButton != nil)")
@@ -1273,6 +1277,58 @@ final class Engine {
         pane.edgeLatched = true  // 접힌 직후 같은 자리에서 다시 펼쳐지지 않게
     }
 
+    /// 캔버스에서 무언가를 고르면 양쪽 패널을 바로 펼치고, 선택을 풀면(빈 곳 클릭, Esc) 접는다.
+    /// Figma도 최소화 모드에서 무언가를 고르면 오른쪽 속성 패널을 띄우고 풀면 거둔다. 그것을 왼쪽 레이어 목록까지 넓힌 것이다.
+    /// 클릭(뗀 순간)이나 키가 있은 뒤 0.06초에 한 번만 선택을 읽는다 (가만히 있을 때는 읽지 않는다).
+    /// 펼치는 것은 캔버스를 눌렀을 때만이다 (오른쪽 속성 패널, 도구 막대를 누르는 중에 패널이 펼쳐져 자리가 바뀌지 않게).
+    /// 사용자가 직접 펼쳐 둔 화면이나 UI를 숨긴(⌘\) 화면은 건드리지 않는다.
+    private func watchSelection(_ p: CGPoint, _ now: TimeInterval) {
+        let clickAge = inputAge(.leftMouseUp), keyAge = inputAge(.keyDown)
+        let at = now - min(clickAge, keyAge)
+        guard at > lastSelectInput + 0.001, now - at >= 0.06 else { return }
+        lastSelectInput = at
+        guard now - at < 1.0 else { return }    // 시작하기 전이나 오래전 입력은 보지 않는다
+        let byClick = clickAge <= keyAge
+        guard let pane = panes.first(where: { $0.present && $0.defaultDone && $0.frame.contains(p) })
+                ?? (byClick ? nil : panes.first(where: { $0.present && $0.defaultDone })) else { return }
+        let t0 = ProcessInfo.processInfo.systemUptime
+        guard let sel = FigmaReader.selection(in: pane.element) else { log("select: unreadable"); return }
+        trace("select: \(sel.count) read in \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms, input \(Int((now - at) * 1000))ms ago")
+        if pane.autoOpened {
+            if pane.bySelection, now - pane.openedAt > 2.5, FigmaReader.layout(of: pane.element).isMinimized {
+                pane.autoOpened = false; pane.bySelection = false; log("already closed by user"); return
+            }
+            if sel.count > 0, !pane.bySelection {
+                pane.bySelection = true; log("selection \(sel.count): keep panels open")
+            } else if sel.count == 0, pane.bySelection {
+                pane.bySelection = false
+                pane.outSince = now - collapseDelay     // 패널 밖에 있으면 다음 확인에서 바로 접는다
+                log("selection cleared: close panels")
+            }
+            return
+        }
+        guard sel.count > 0, byClick, NSEvent.pressedMouseButtons == 0 else { return }
+        let layout = FigmaReader.layout(of: pane.element)
+        guard layout.isMinimized, let button = layout.expandButton else { return }
+        for r in [layout.rightPanel, layout.toolbar, layout.filePill].compactMap({ $0 }) where r.insetBy(dx: -4, dy: -4).contains(p) { return }
+        guard button.press() else { log("select: expand press failed"); return }
+        log("selection \(sel.count): expand")
+        ActivityLog.shared.note(.reveal)
+        pane.via = .expandButton
+        pane.minimizeElement = nil
+        pane.settlingUntil = now + 1.0
+        pane.autoOpened = true
+        pane.openedAt = now
+        pane.expandRetry = 0
+        pane.bySelection = true
+        pane.revealTries = 40
+        pane.regionsKnown = false; pane.outSince = nil
+        onHurry?()
+    }
+
+    /// "선택하면 꺼내기"를 끄면, 선택 때문에 펼쳐 둔 패널을 보통 꺼낸 패널처럼 (마우스가 벗어나면 넣기) 돌린다.
+    func releaseSelectionHolds() { panes.forEach { $0.bySelection = false } }
+
     /// 키보드 포커스가 입력칸이나 편집 중인 텍스트에 있는지
     private func isTyping() -> Bool {
         guard let app, let focused = app.element(kAXFocusedUIElementAttribute) else { return false }
@@ -1280,54 +1336,43 @@ final class Engine {
         return role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox"
     }
 
-    /// 접힌 동안 캔버스에서 고른 레이어는 패널을 펼쳐도 목록에 안 보인다 (펼쳐진 동안에만 Figma가 목록을 그 줄까지 내린다).
-    /// 목록은 보이는 근처의 줄만 그려 두어서, 선택한 줄이 멀리 있으면 손쉬운 사용으로는 닿지 않는다.
-    /// 그래서 Tab(다음 형제 선택) → ⇧Tab(이전 형제 선택)으로 선택을 한 번 옮겼다가 되돌린다. 선택이 바뀌면 Figma가 목록을
-    /// 그 줄까지 내려 준다. Tab 이 안 먹으면(형제가 없거나 끝) ⇧Tab → Tab 으로 한다. 선택이 옮겨졌는지는 목록에서 선택된 줄
-    /// (AXSelected)이 나타났는지로 본다 (화면 읽기용 숨은 트리는 바로 바뀌지 않는다).
-    /// 하나만 골랐을 때만, Figma가 앞에 있을 때만, 글자를 입력하는 중이 아닐 때만 한다.
+    /// 접힌 동안 캔버스에서 고른 레이어는 패널을 펼쳐도 목록에 안 보인다. Figma는 목록을 패널이 펼쳐질 때 새로 만들고 늘 맨 위에서
+    /// 시작하며, 펼쳐진 동안 선택이 바뀔 때만 그 줄까지 내린다. 목록은 보이는 근처의 줄만 그려서 먼 줄에는 손쉬운 사용으로 닿지 않는다.
+    /// 그래서 목록이 그려지는 즉시 Tab(다음 형제 선택) → ⇧Tab(이전 형제 선택)을 보내 선택을 한 번 옮겼다 되돌린다.
+    /// Tab 은 끝 형제에서 첫 형제로 돌아가므로(형제가 하나뿐이면 둘 다 아무 일도 없다) 늘 처음 선택으로 돌아온다.
+    /// 확인하고 나서 다음 키를 고르지 않는다: Figma가 목록을 내리는 데 0.7초쯤 걸려서, 중간에 본 결과로 키를 더 보내면 선택이 어긋날 수 있다.
+    /// 선택한 줄이 이미 그려져 있으면 키 없이 그 줄로 스크롤만 한다. 하나만 골랐을 때, Figma가 앞에 있을 때, 입력 중이 아닐 때만.
     private func revealSelection(_ pane: Pane) {
         pane.revealTries -= 1
-        guard let sel = FigmaReader.selection(in: pane.element) else { log("reveal: selection unreadable"); return }
-        guard sel.count == 1 else { pane.revealTries = 0; return }
-        guard let list = FigmaReader.panelRows(in: pane.element), list.rows.count > 1 else { log("reveal: list not drawn yet"); return }
+        guard let list = FigmaReader.panelRows(in: pane.element), list.rows.count > 1 else { return }   // 목록이 아직 안 그려졌다
         pane.revealTries = 0
+        guard let sel = FigmaReader.selection(in: pane.element), sel.count == 1 else { return }
         let view = list.panel.insetBy(dx: 0, dy: 24)
-        func inView(_ r: FigmaReader.PanelRow) -> Bool { view.contains(CGPoint(x: r.frame.midX, y: r.frame.midY)) }
         if let row = list.rows.first(where: { $0.selected }) {
-            if inView(row) { trace("selected layer already visible: \(row.title)"); return }
+            if view.contains(CGPoint(x: row.frame.midX, y: row.frame.midY)) { trace("selected layer already visible: \(row.title)"); return }
             log("reveal \(row.title): scrolled=\(AXUIElementPerformAction(row.element, "AXScrollToVisible" as CFString) == .success)")
             return
         }
         guard figma?.isActive == true, !isTyping(), canToggleUI, let target = FigmaReader.focusTarget(in: pane.element) else {
             log("reveal: skipped (front=\(figma?.isActive == true) typing=\(isTyping()) busy=\(!canToggleUI))"); return
         }
-        uiToggleBusyUntil = ProcessInfo.processInfo.systemUptime + 1.2
+        uiToggleBusyUntil = ProcessInfo.processInfo.systemUptime + 1.0
         AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        let pid = figmaPid, element = pane.element, tab: CGKeyCode = 48
-        func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
-        func selectedRow() -> FigmaReader.PanelRow? { FigmaReader.panelRows(in: element)?.rows.first { $0.selected } }
-        func finish(_ how: String) {
-            let row = FigmaReader.panelRows(in: element)?.rows.first { $0.selected }
-            log("reveal: \(how) -> \(row.map { "\($0.title) y=\(Int($0.frame.minY))" } ?? "not shown")")
-        }
-        after(0.12) {
+        let pid = figmaPid, element = pane.element, tab: CGKeyCode = 48, started = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
             Engine.sendKey(tab, shift: false, to: pid)
-            after(0.2) {
-                if selectedRow() != nil {
-                    Engine.sendKey(tab, shift: true, to: pid)
-                    after(0.2) { finish("tab, shift-tab") }
-                } else {
-                    Engine.sendKey(tab, shift: true, to: pid)
-                    after(0.2) {
-                        if selectedRow() != nil {
-                            Engine.sendKey(tab, shift: false, to: pid)
-                            after(0.2) { finish("shift-tab, tab") }
-                        } else { finish("no move") }
-                    }
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { Engine.sendKey(tab, shift: true, to: pid) }
+        }
+        // 결과만 기록한다 (선택한 줄이 목록에 나타났는지, 언제)
+        func check(_ n: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                let row = FigmaReader.panelRows(in: element)?.rows.first { $0.selected }
+                if row != nil || n == 0 {
+                    log("reveal: tab, shift-tab -> \(row.map { "\($0.title) y=\(Int($0.frame.minY))" } ?? "not shown") after \(Int((ProcessInfo.processInfo.systemUptime - started) * 1000))ms")
+                } else { check(n - 1) }
             }
         }
+        check(10)
     }
     typealias Selection = FigmaReader.Selection
 
@@ -1355,6 +1400,8 @@ final class Engine {
     private var books: [String: PageBook] = [:]
     private(set) var pageJob: PageJob?
     private var lastWatch: TimeInterval = 0
+    private var lastSelectInput: TimeInterval = 0   // 선택을 확인한 마지막 클릭, 키 입력 시각
+    var openOnSelect = true                         // 캔버스에서 고르면 양쪽 패널을 펼치고, 선택을 풀면 접는다
     var coverPanel = true                       // 이동할 때 패널을 가린다. 설정은 없고, 화면 기록 권한이 이미 있는 Mac에서만 동작한다
     var protectButtonBand = true                // 페이지 버튼이 보일 때 그 높이에서는 화면 끝 반응을 끈다
     var buttonBandAtTop = false                 // 페이지 버튼이 왼쪽 위(파일 이름 아래)에 있으면 그 높이를 지킨다
@@ -1435,8 +1482,8 @@ final class Engine {
         var changed = false
         for pane in panes where pane.present && pageJob?.pane !== pane {
             // 화면 구조 전체 읽기(손쉬운 사용 호출 200번쯤)는 3초마다, 또는 창이 움직였거나 빠른 확인이 실패했을 때만 한다.
-            // 그 사이 0.5초마다는 떠 있는 메뉴·팝업만 빠르게 본다 (페이지 버튼이 메뉴를 가리지 않게 비키는 데 쓴다).
-            // 접힘·펼침이 바뀐 것은 trackFrames 가 붙잡아 둔 버튼으로 0.12초마다 따로 본다.
+            // 그 사이 0.5초마다는 떠 있는 메뉴, 팝업만 빠르게 본다 (페이지 버튼이 메뉴를 가리지 않게 비키는 데 쓴다).
+            // 접힘, 펼침이 바뀐 것은 trackFrames 가 붙잡아 둔 버튼으로 0.12초마다 따로 본다.
             if pane.needsLayout || pane.stackParent == nil || now - pane.lastFullLayout > pace.layout {
                 if updateLayout(pane) { changed = true }
             } else if let quick = FigmaReader.popupOpen(under: pane.stackParent!, pane: pane.frame) {
@@ -1460,9 +1507,9 @@ final class Engine {
                 if agents != pane.agents { pane.agents = agents; changed = true; log("figma agents \(agents) in \(pane.fileKey)") }
             }
             // 펼쳐져 있는 동안 페이지 목록 다시 읽기. 페이지가 70개쯤인 파일은 한 번 읽는 데 손쉬운 사용 호출이 2,000번 가까이
-            // 들어서, 0.9초마다 읽으면 Layerhover CPU 2%·Figma CPU 4%를 썼다. 주소의 페이지 번호가 바뀌었을 때만 곧바로 읽고
+            // 들어서, 0.9초마다 읽으면 Layerhover CPU 2%, Figma CPU 4%를 썼다. 주소의 페이지 번호가 바뀌었을 때만 곧바로 읽고
             // 그 밖에는 6초마다 읽는다. 패널에서 직접 페이지를 옮기면 주소가 바뀌므로(0.2초마다 봄) 예전처럼 바로 알아채고,
-            // 페이지 이름 바꾸기·추가만 6초 안에 반영된다. (이동할 때는 go 가 목록을 새로 읽는다)
+            // 페이지 이름 바꾸기, 추가만 6초 안에 반영된다. (이동할 때는 go 가 목록을 새로 읽는다)
             let pageMoved = pane.pageID != pane.pageIDAtRowsRead
             if mode == .expanded && now - pane.lastPagesRead > (pageMoved ? 0.9 : pace.rows),
                let rows = FigmaReader.pageRows(in: pane.element) {
@@ -1470,7 +1517,7 @@ final class Engine {
                 pane.pageIDAtRowsRead = pane.pageID
             }
             // 페이지 목록을 읽으려고 패널을 저절로 펼치지 않는다. 패널은 사용자가 원할 때만 열린다:
-            // 버튼·단축키로 이동할 때(ensurePages, go), 또는 사용자가 직접 펼쳤을 때(위에서 읽음).
+            // 버튼, 단축키로 이동할 때(ensurePages, go), 또는 사용자가 직접 펼쳤을 때(위에서 읽음).
         }
         if now - lastAgentCheck > 2 { lastAgentCheck = now }
         if changed { onPagesChanged?() }
@@ -1541,7 +1588,7 @@ final class Engine {
         startJob(pane, target: nil)
     }
 
-    /// 페이지로 이동한다. 뒤로·앞으로 기록도 여기서 정리한다. 이동할 수 없으면 이유를 돌려준다.
+    /// 페이지로 이동한다. 뒤로, 앞으로 기록도 여기서 정리한다. 이동할 수 없으면 이유를 돌려준다.
     @discardableResult
     func go(_ entry: PageEntry, in pane: Pane, _ move: PageMove = .jump) -> String? {
         guard pageJob == nil, !coverPending else { return L("이전 이동이 끝나는 중이에요", "Still finishing the last move") }
@@ -1579,7 +1626,7 @@ final class Engine {
         return nil
     }
 
-    /// 이동을 뒤로·앞으로 기록에 반영한다. b.current는 실제 지금 페이지로 바로잡힌 뒤여야 한다.
+    /// 이동을 뒤로, 앞으로 기록에 반영한다. b.current는 실제 지금 페이지로 바로잡힌 뒤여야 한다.
     private func record(_ move: PageMove, _ target: PageEntry, _ pane: Pane) {
         let b = book(for: pane)
         pane.pendingTitle = (target.title, ProcessInfo.processInfo.systemUptime)
@@ -1744,8 +1791,8 @@ func cocoaRect(fromAX r: CGRect) -> NSRect {
     return NSRect(x: r.minX, y: h - r.maxY, width: r.width, height: r.height)
 }
 
-/// Figma 화면과 같은 색·그림자. 값은 Figma 웹 화면의 디자인 토큰(figma_app.css)에서 그대로 옮겼다.
-/// Figma 설정(라이트·다크·시스템)을 따라간다.
+/// Figma 화면과 같은 색, 그림자. 값은 Figma 웹 화면의 디자인 토큰(figma_app.css)에서 그대로 옮겼다.
+/// Figma 설정(라이트, 다크, 시스템)을 따라간다.
 struct FigmaStyle: Equatable {
     var dark: Bool
     // --color-bg / --color-bg-hover : ramp-grey-800 #2C2C2C, grey-700 #383838 (다크) / white, grey-100 #F5F5F5 (라이트)
@@ -1805,11 +1852,11 @@ extension Color {
 ///   하단 도구 막대 (--elevation-200-canvas)
 ///     다크:   0 3 8 rgba(0,0,0,.35), 0 1 3 rgba(0,0,0,.5), inset 0 .5 0 rgba(255,255,255,.08), inset 0 0 .5 rgba(255,255,255,.3)
 ///     라이트: 0 0 .5 rgba(0,0,0,.18), 0 3 8 rgba(0,0,0,.1), 0 1 3 rgba(0,0,0,.1)
-///   메뉴·창 (--elevation-400-menu-panel)
+///   메뉴, 창 (--elevation-400-menu-panel)
 ///     다크:   0 10 16 rgba(0,0,0,.35), 0 2 5 rgba(0,0,0,.35), inset 0 .5 0 rgba(255,255,255,.08), inset 0 0 .5 rgba(255,255,255,.35)
 ///     라이트: 0 0 .5 rgba(0,0,0,.12), 0 10 16 rgba(0,0,0,.12), 0 2 5 rgba(0,0,0,.15)
 /// SwiftUI 그림자는 CSS와 흐림 계산이 달라서, 도구 막대 옆에 놓고 화면에서 잰 값으로 맞췄다 (tools/verify-ui.swift).
-///   도구 막대: 큰 그림자 반경 3·아래 3·27%, 작은 그림자 반경 1·아래 1.5·30% (다크)
+///   도구 막대: 큰 그림자 반경 3, 아래 3, 27%, 작은 그림자 반경 1, 아래 1.5, 30% (다크)
 struct Elevated: ViewModifier {
     enum Level { case toolbar, menu }
     let style: FigmaStyle
@@ -1839,7 +1886,7 @@ struct Elevated: ViewModifier {
                     .drawingGroup()
             }
             .padding(FigmaStyle.shadowMargin)
-            // 입력칸 안내 글자·진행 표시 같은 시스템 요소도 Figma 테마를 따르게 한다.
+            // 입력칸 안내 글자, 진행 표시 같은 시스템 요소도 Figma 테마를 따르게 한다.
             .environment(\.colorScheme, style.dark ? .dark : .light)
     }
 }
@@ -1923,7 +1970,7 @@ final class MenuPanelWindow: NSPanel {
         let scheduled = pendingHalo != nil
         pendingHalo = shapes
         guard !scheduled else { return }
-        // 칸이 세부 화면으로 커지는 동안에는 매 화면 바로 따라간다 (늦으면 흐림·채도가 유리보다 먼저 가서 사각형이 비친다)
+        // 칸이 세부 화면으로 커지는 동안에는 매 화면 바로 따라간다 (늦으면 흐림, 채도가 유리보다 먼저 가서 사각형이 비친다)
         DispatchQueue.main.asyncAfter(deadline: .now() + (model.morphing ? 0 : 0.06)) { [weak self] in
             guard let self, let shapes = self.pendingHalo else { return }
             self.pendingHalo = nil
@@ -1978,7 +2025,7 @@ final class MenuPanelWindow: NSPanel {
         makeKey()
         DispatchQueue.main.async { [weak self] in
             guard let self, self.isOpen else { return }
-            if !self.isKeyWindow { self.makeKey() }      // 창이 화면에 다 올라온 뒤 한 번 더: esc·⌘,·⌘Q를 받는 창이 되게
+            if !self.isKeyWindow { self.makeKey() }      // 창이 화면에 다 올라온 뒤 한 번 더: esc, ⌘,, ⌘Q를 받는 창이 되게
             withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { self.model.panelOpen = true }
             self.showHaloWhenReady()
         }
@@ -2106,7 +2153,7 @@ final class FloatingPanel: NSPanel {
             animator().alphaValue = 1
         }
     }
-    // MARK: 페이지 버튼의 등장·퇴장
+    // MARK: 페이지 버튼의 등장, 퇴장
     // 제자리에서 스르르 나타나고 스르르 사라진다 (위치는 움직이지 않는다). 값을 정한 기준:
     //  - 길이는 Figma 화면이 쓰는 값에 맞춘다: --duration-md 0.2초(나타날 때), --duration-sm 0.1초(사라질 때).
     //    사라지는 쪽이 짧은 것은 흔한 원칙이다. 나가는 것은 더 볼 필요가 없으니 빨리 비켜야 하고,
@@ -2303,7 +2350,7 @@ enum PageChipPlace: Int {
 }
 
 /// 왼쪽 아래에 떠 있는 버튼: ‹ 지금 페이지 ›
-/// Figma 아래쪽 도구 막대와 높이(48)·모양을 맞추고, 폭은 도구 막대까지 남은 공간에 맞춰 줄어든다.
+/// Figma 아래쪽 도구 막대와 높이(48), 모양을 맞추고, 폭은 도구 막대까지 남은 공간에 맞춰 줄어든다.
 final class ChipModel: ObservableObject {
     @Published var title = L("페이지", "Pages")
     @Published var canBack = false
@@ -2315,7 +2362,7 @@ final class ChipModel: ObservableObject {
     @Published var windowClip: CGRect?   // 버튼 창 안에서 본 Figma 창 영역
     @Published var hovering = false      // 마우스가 올라가 있는지
     @Published var agent = AgentState()  // Claude가 이 파일을 고치는 중이면 아이콘이 바뀐다
-    @Published var peekArrows = false    // 단축키로 뒤로·앞으로를 눌렀는데 갈 곳이 없을 때 ‹ › 를 잠깐 보여 준다
+    @Published var peekArrows = false    // 단축키로 뒤로, 앞으로를 눌렀는데 갈 곳이 없을 때 ‹ › 를 잠깐 보여 준다
     static let height: CGFloat = 48
     static let windowRadius: CGFloat = 16  // macOS 창 모서리
     static let maxWidth: CGFloat = 280
@@ -2444,7 +2491,7 @@ struct ChipView: View {
 
 // MARK: - 페이지 바로가기 관리
 
-/// 왼쪽 아래 버튼·바로가기 창을 엔진의 페이지 기록과 이어 준다.
+/// 왼쪽 아래 버튼, 바로가기 창을 엔진의 페이지 기록과 이어 준다.
 final class PageNavigator: NSObject, NSWindowDelegate {
     let engine: Engine
     var showChip = true { didSet { applyChipPlace() } }
@@ -2599,7 +2646,7 @@ final class PageNavigator: NSObject, NSWindowDelegate {
         let front = engine.isFigmaActive && AXTrust.ok && showChip
         let hook = AgentStatus.hook()
         var seen = Set<ObjectIdentifier>()
-        // Figma의 메뉴·팝업은 Figma 창 안에 그려져서, 그 위에 뜬 페이지 버튼이 가릴 수 있다. 열려 있는 동안은 숨긴다.
+        // Figma의 메뉴, 팝업은 Figma 창 안에 그려져서, 그 위에 뜬 페이지 버튼이 가릴 수 있다. 열려 있는 동안은 숨긴다.
         for p in engine.visiblePanes where front && p.mode == .minimized && !p.popupOpen {
             let id = ObjectIdentifier(p)
             seen.insert(id)
@@ -2618,13 +2665,13 @@ final class PageNavigator: NSObject, NSWindowDelegate {
                                    tool: hook.tool)
             if chip.model.agent != agent { chip.model.agent = agent }
             // 자리는 설정(페이지 버튼 위치)에 따른다.
-            //  왼쪽 아래: Figma 아래쪽 도구 막대와 같은 줄·같은 높이. 폭은 도구 막대 왼쪽 끝까지 남은 공간에 맞춰 줄이고, 아주 좁으면 숨긴다.
+            //  왼쪽 아래: Figma 아래쪽 도구 막대와 같은 줄, 같은 높이. 폭은 도구 막대 왼쪽 끝까지 남은 공간에 맞춰 줄이고, 아주 좁으면 숨긴다.
             //  왼쪽 위: 왼쪽 위 파일 이름 칸 바로 아래.   가운데 위: 위쪽 줄 가운데 (파일 이름 칸과 공유 칸 사이).
             let axFrame: CGRect
             switch chipPlace {
             case .bottomLeft:
                 let left = p.frame.minX + 12
-                // 도구 막대는 화면 가운데·아래 12pt에 놓인다. 폭만 가끔 읽은 값을 쓰고 위치는 화면 크기에서 바로 계산해서,
+                // 도구 막대는 화면 가운데, 아래 12pt에 놓인다. 폭만 가끔 읽은 값을 쓰고 위치는 화면 크기에서 바로 계산해서,
                 // 분할 경계를 움직이는 동안에도 늦지 않게 따라간다.
                 let barWidth = p.toolbar?.width ?? 586
                 let bar = CGRect(x: p.frame.midX - barWidth / 2, y: p.frame.maxY - 12 - ChipModel.height,
@@ -2635,7 +2682,7 @@ final class PageNavigator: NSObject, NSWindowDelegate {
                 if chip.model.rowHeight != ChipModel.height { chip.model.rowHeight = ChipModel.height }
                 axFrame = CGRect(x: left, y: bar.midY - ChipModel.height / 2, width: width, height: ChipModel.height)
             case .topLeft:
-                // 왼쪽 위 파일 이름 칸 바로 오른쪽, 같은 줄·같은 높이. 폭은 원래대로(최대 280, 가운데를 넘지 않게).
+                // 왼쪽 위 파일 이름 칸 바로 오른쪽, 같은 줄, 같은 높이. 폭은 원래대로(최대 280, 가운데를 넘지 않게).
                 let pill = p.filePill
                 let x = (pill?.maxX ?? p.frame.minX + 12 + 200) + 8
                 guard let width = ChipModel.width(for: min(ChipModel.maxWidth, p.frame.midX - x)) else { seen.remove(id); continue }
@@ -2644,10 +2691,10 @@ final class PageNavigator: NSObject, NSWindowDelegate {
                 if chip.model.rowHeight != hgt { chip.model.rowHeight = hgt }
                 axFrame = CGRect(x: x, y: pill?.minY ?? p.frame.minY + 8, width: width, height: hgt)
             case .topCenter:
-                // 위쪽 줄의 왼쪽 파일 이름 칸·오른쪽 공유 칸(각 약 260pt)과 겹치지 않는 폭
+                // 위쪽 줄의 왼쪽 파일 이름 칸, 오른쪽 공유 칸(각 약 260pt)과 겹치지 않는 폭
                 guard let width = ChipModel.width(for: min(ChipModel.maxWidth, p.frame.width - 2 * 272)) else { seen.remove(id); continue }
                 if chip.model.width != width { chip.model.width = width }
-                // 위쪽 줄의 파일 이름 칸과 같은 높이·같은 줄
+                // 위쪽 줄의 파일 이름 칸과 같은 높이, 같은 줄
                 let hgt = p.filePill?.height ?? ChipModel.height
                 if chip.model.rowHeight != hgt { chip.model.rowHeight = hgt }
                 axFrame = CGRect(x: p.frame.midX - width / 2, y: p.filePill?.minY ?? p.frame.minY + 8, width: width, height: hgt)
@@ -2791,8 +2838,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             log("pace forced: \(args[i + 1])")
         }
-        migrateFromOldName()   // ActivityLog·설정을 읽기 전에 해야 한다
-        defaults.register(defaults: ["enabled": true, "rightEdge": false, "minimizeByDefault": true,
+        migrateFromOldName()   // ActivityLog, 설정을 읽기 전에 해야 한다
+        defaults.register(defaults: ["enabled": true, "rightEdge": false, "minimizeByDefault": true, "openOnSelect": true,
                                      "collapseDelay": 0.12, "leaveMargin": 12.0,
                                      "hardDwell": 0.06, "softDwell": 0.18,
                                      "showPageChip": true, "workLog": true, "animateMark": true, "weatherMode": 0,
@@ -2802,6 +2849,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         engine.enabled = defaults.bool(forKey: "enabled")
         engine.rightEdge = defaults.bool(forKey: "rightEdge")
         engine.minimizeByDefault = defaults.bool(forKey: "minimizeByDefault")
+        engine.openOnSelect = defaults.bool(forKey: "openOnSelect")
         engine.collapseDelay = max(0, defaults.double(forKey: "collapseDelay"))
         engine.leaveMargin = CGFloat(max(0, defaults.double(forKey: "leaveMargin")))
         engine.hardDwell = max(0, defaults.double(forKey: "hardDwell"))
@@ -2828,7 +2876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.button?.toolTip = "Layerhover"
         statusItem.button?.setAccessibilityLabel("Layerhover")
         // 메뉴 막대 아이콘을 숨겨 두었어도, 사람이 직접 앱을 열었으면 다시 보인다 (숨긴 뒤 돌아오는 길).
-        // 로그인 때 저절로 켜졌거나, 업데이트·언어 바꾸기로 다시 열렸을 때(--relaunch)만 숨긴 채로 둔다.
+        // 로그인 때 저절로 켜졌거나, 업데이트, 언어 바꾸기로 다시 열렸을 때(--relaunch)만 숨긴 채로 둔다.
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = launchEvent?.eventID == AEEventID(kAEOpenApplication)
             && launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
@@ -2854,7 +2902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         // 권한 없이 켜진 뒤에 권한을 받으면, macOS가 이 프로세스에는 다른 앱 화면을 제대로
-        // 보여 주지 않는다 (펼치기·접기가 동작하지 않음). 권한이 생기면 스스로 다시 켠다.
+        // 보여 주지 않는다 (펼치기, 접기가 동작하지 않음). 권한이 생기면 스스로 다시 켠다.
         if !AXIsProcessTrusted() {
             // 시스템의 권한 요청을 바로 띄운다. 이렇게 물어야 손쉬운 사용 목록에 Layerhover가 올라가서 켤 스위치가 생긴다.
             // (기록을 지운 뒤에는 목록에서 사라지므로, 안내 창의 버튼을 누르지 않으면 켤 곳이 없었다)
@@ -2876,7 +2924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var timerInterval: TimeInterval?
     /// 확인 주기를 지금 상태에 맞춘다. 같으면 그대로 둔다.
     ///  - Figma가 뒤에 있으면 2초.
-    ///  - 앞에 있으면: 포인터를 가까이서 봐야 할 때(끝 가까이에서 움직임·패널을 펼쳐 둠·바뀌는 중·페이지 이동 중) 0.04초,
+    ///  - 앞에 있으면: 포인터를 가까이서 봐야 할 때(끝 가까이에서 움직임, 패널을 펼쳐 둠, 바뀌는 중, 페이지 이동 중) 0.04초,
     ///    그 밖에는 0.1초, 자리를 비우면 0.5초.
     /// tickNow: 주기가 짧아졌을 때 기다리지 않고 바로 한 번 확인한다 (확인 직후에 부를 때는 끈다).
     func scheduleTimer(tickNow: Bool = true) {
@@ -2885,7 +2933,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             engine.edgeWatch.onEdge = { [weak self] p in self?.engine.mouseMoved(p) }
             // 주기를 늦춰 둔 동안 마우스가 움직이기 시작하면 바로 0.04초로 되돌린다 (끝으로 달려가는 속도를 처음부터 재야 한다)
             engine.edgeWatch.onWake = { [weak self] in self?.engine.noteMove(); self?.scheduleTimer() }
-            // 급한 일이 생겼다 (끝에 닿음·페이지 이동 시작·화면이 다시 켜짐): 다음 확인을 기다리지 않고 지금 한 번 확인하고,
+            // 급한 일이 생겼다 (끝에 닿음, 페이지 이동 시작, 화면이 다시 켜짐): 다음 확인을 기다리지 않고 지금 한 번 확인하고,
             // 그 결과에 맞춰 주기를 다시 정한다. 이미 0.04초로 돌고 있으면 곧 확인하므로 그대로 둔다.
             engine.onHurry = { [weak self] in
                 guard let self, self.timerInterval != Engine.quickTick else { return }
@@ -2982,7 +3030,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return MarkLibrary.shared.contains(saved) ? saved : MarkLibrary.defaultID
     }
 
-    /// 예전 이름(EdgePeek)으로 쓰던 설정·파일별 페이지 목록·작업 기록을 한 번만 옮겨 온다.
+    /// 예전 이름(EdgePeek)으로 쓰던 설정, 파일별 페이지 목록, 작업 기록을 한 번만 옮겨 온다.
     /// 예전 것은 지우지 않는다(되돌릴 수 있게). 새 이름 쪽에 이미 값이 있으면 그대로 둔다.
     private func migrateFromOldName() {
         guard !defaults.bool(forKey: "migratedFromEdgePeek") else { return }
@@ -3007,7 +3055,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 메뉴 막대 아이콘을 지금 상태에 맞춘다. 무엇을 보여 줄지는 MarkRules 가 정한다.
     func refreshIcon() {
         let lib = MarkLibrary.shared, chosen = weatherDemo || weatherMode > 0 ? MarkLibrary.weatherID : currentMarkID
-        // 날씨: 고른 동안만 위치·날씨를 받는다 (화면 확인 모드에서는 권한을 묻지 않는다)
+        // 날씨: 고른 동안만 위치, 날씨를 받는다 (화면 확인 모드에서는 권한을 묻지 않는다)
         let weather = WeatherService.shared
         if chosen == MarkLibrary.weatherID && !uiPreview { weather.start() } else { weather.stop() }
         lib.weatherMark = weatherDemo ? weatherDemoScene.mark : weather.mark
@@ -3107,6 +3155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         m.collapse = CollapseSpeed.allCases.firstIndex { $0.values.0 == engine.collapseDelay && $0.values.1 == engine.leaveMargin }
         m.rightEdge = engine.rightEdge
         m.minimizeByDefault = engine.minimizeByDefault
+        m.openOnSelect = engine.openOnSelect
         m.showChip = pages.showChip
         m.chipPlace = pages.chipPlace.rawValue
         m.workLog = ActivityLog.shared.enabled
@@ -3146,6 +3195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         a.setCollapse = { [weak self] i in self?.setSpeed(CollapseSpeed.allCases[i]) }
         a.toggleRightEdge = { [weak self] in self?.toggleRightEdge() }
         a.toggleMinimize = { [weak self] in self?.toggleMinimizeByDefault() }
+        a.toggleOpenOnSelect = { [weak self] in self?.toggleOpenOnSelect() }
         a.toggleChip = { [weak self] in self?.togglePageChip() }
         a.setChipPlace = { [weak self] i in
             guard let self, let place = PageChipPlace(rawValue: i) else { return }
@@ -3283,7 +3333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshIcon()
     }
 
-    /// 메뉴 막대 아이콘 보이기·숨기기 (패널 '아이콘' 칸의 동그라미). 숨겨도 패널 꺼내기·작업 기록은 그대로 돈다.
+    /// 메뉴 막대 아이콘 보이기, 숨기기 (패널 '아이콘' 칸의 동그라미). 숨겨도 패널 꺼내기, 작업 기록은 그대로 돈다.
     /// 숨긴 동안 패널은 열린 채로 두어 바로 되돌릴 수 있게 한다. 닫은 뒤에는 Layerhover를 다시 열면 돌아온다.
     func setMenuBarIcon(shown: Bool) {
         defaults.set(shown, forKey: "showMenuBarIcon")
@@ -3292,7 +3342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         syncMenuModel()
     }
 
-    /// 앱을 다시 열면(Finder·Spotlight에서 한 번 더 열기): 숨겨 둔 아이콘을 되살리고 패널을 연다
+    /// 앱을 다시 열면(Finder, Spotlight에서 한 번 더 열기): 숨겨 둔 아이콘을 되살리고 패널을 연다
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         let wasHidden = !defaults.bool(forKey: "showMenuBarIcon")
         if wasHidden { setMenuBarIcon(shown: true) }
@@ -3345,7 +3395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         a.messageText = L("Claude Code 설정을 복사했어요", "Copied the Claude Code settings")
         a.informativeText = L("""
             ~/.claude/settings.json 의 "hooks"에 붙여 넣으면, Claude가 Figma를 고치는 동안 페이지 버튼에 ✦ 표시가 나와요.
-            이미 hooks가 있다면 PreToolUse·PostToolUse·Stop 항목만 합쳐 넣어 주세요.
+            이미 hooks가 있다면 PreToolUse, PostToolUse, Stop 항목만 합쳐 넣어 주세요.
             Figma에 AI 에이전트가 연결되면 이 설정 없이도 ✦ 가 나와요.
             """, """
             Paste it into "hooks" in ~/.claude/settings.json. While Claude edits Figma, the page button shows ✦.
@@ -3396,6 +3446,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func toggleMinimizeByDefault() {
         engine.minimizeByDefault.toggle()
         defaults.set(engine.minimizeByDefault, forKey: "minimizeByDefault")
+        syncMenuModel()
+    }
+
+    @objc func toggleOpenOnSelect() {
+        engine.openOnSelect.toggle()
+        if !engine.openOnSelect { engine.releaseSelectionHolds() }
+        defaults.set(engine.openOnSelect, forKey: "openOnSelect")
         syncMenuModel()
     }
 
@@ -3526,7 +3583,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item(L("설정…", "Settings…"), #selector(showSettings), ",")
         menu.addItem(.separator())
         item(L("Layerhover 종료", "Quit Layerhover"), #selector(quit), "q")
-        // 메뉴 막대 기본 메뉴로 띄운다: 잠깐 상태 항목에 메뉴를 달고 누른 뒤 떼면, 배터리·Wi-Fi 메뉴와 같은 자리·모양으로 뜬다
+        // 메뉴 막대 기본 메뉴로 띄운다: 잠깐 상태 항목에 메뉴를 달고 누른 뒤 떼면, 배터리, Wi-Fi 메뉴와 같은 자리, 모양으로 뜬다
         statusItem.menu = menu
         button.performClick(nil)
         statusItem.menu = nil
@@ -3626,7 +3683,7 @@ if let i = args.firstIndex(of: "--render-menu"), args.count > i + 1 {
     m.enabled = state != "paused"; m.figmaRunning = state != "nofigma"; m.trusted = state != "untrusted"
     if args.contains("--log-off") { m.workLog = false }      // 작업 기록을 끈 모습
     if args.contains("--icon-off") { m.menuBarIconShown = false }   // 메뉴 막대 아이콘을 숨긴 모습
-    if let d = args.firstIndex(of: "--detail") {   // 펼친 화면: --detail (아이콘) · --detail reveal (패널 꺼내기)
+    if let d = args.firstIndex(of: "--detail") {   // 펼친 화면: --detail (아이콘), --detail reveal (패널 꺼내기)
         m.detail = args.count > d + 1 && args[d + 1] == "reveal" ? .reveal : .icon
     }
     if state == "blocked" { m.motionBlocked = L("macOS '동작 줄이기'가 켜져 있어 멈춰 있어요", "Paused because Reduce Motion is on") }
@@ -3634,7 +3691,7 @@ if let i = args.firstIndex(of: "--render-menu"), args.count > i + 1 {
     // 큰 칸: 오늘 --today 분 (기본 2시간 40분), 쉬지 않고 --streak 분 (기본 35)
     m.todayActive = (args.firstIndex(of: "--today").flatMap { args.count > $0 + 1 ? Double(args[$0 + 1]) : nil } ?? 160) * 60
     m.streak = (args.firstIndex(of: "--streak").flatMap { args.count > $0 + 1 ? Double(args[$0 + 1]) : nil } ?? 35) * 60
-    if args.contains("--weather") { m.weatherMode = 2; m.weatherStatus = "4° 맑음 · 오후 12:57에 받음"; m.weatherTemp = 4; MarkLibrary.shared.weatherMark = "wx-clear" }
+    if args.contains("--weather") { m.weatherMode = 2; m.weatherStatus = "4° 맑음, 오후 12:57에 받음"; m.weatherTemp = 4; MarkLibrary.shared.weatherMark = "wx-clear" }
     if args.contains("--weather-denied") { m.weatherMode = 1; m.weatherStatus = L("위치 권한이 꺼져 있어요", "Location access is off"); m.weatherDenied = true }
     if let s = args.firstIndex(of: "--settings") {
         let name = args.count > s + 1 ? args[s + 1] : ""
@@ -3673,12 +3730,20 @@ application.setActivationPolicy(.accessory)
 
 if let i = args.firstIndex(of: "--simulate"), args.count > i + 1 {
     // 테스트용: "x,y,ms;x,y,ms" 순서대로 가짜 마우스 위치를 넣어 실제 Figma에 동작시켜 본다.
-    let steps: [(CGPoint, Double)] = args[i + 1].split(separator: ";").compactMap { part in
+    // 넷째 값이 1이면 그 자리에서 클릭을 뗀 것으로 친다 (실제로 누르지는 않는다. 선택은 지금 Figma의 선택을 그대로 쓴다).
+    let parsed: [(CGPoint, Double, Bool)] = args[i + 1].split(separator: ";").compactMap { part in
         let n = part.split(separator: ",").compactMap { Double($0) }
-        return n.count == 3 ? (CGPoint(x: n[0], y: n[1]), n[2] / 1000) : nil
+        return n.count >= 3 ? (CGPoint(x: n[0], y: n[1]), n[2] / 1000, n.count > 3 && n[3] == 1) : nil
     }
+    let steps = parsed.map { ($0.0, $0.1) }
     let engine = Engine()
     engine.requireFrontmost = false
+    var fakeClickAt = -Double.infinity
+    let realAge = engine.inputAge
+    engine.inputAge = { type in
+        let real = realAge(type)
+        return type == .leftMouseUp ? min(real, ProcessInfo.processInfo.systemUptime - fakeClickAt) : real
+    }
     engine.rightEdge = !args.contains("--no-right")
     let start = ProcessInfo.processInfo.systemUptime
     var lastIndex = -1
@@ -3686,7 +3751,10 @@ if let i = args.firstIndex(of: "--simulate"), args.count > i + 1 {
         var t = ProcessInfo.processInfo.systemUptime - start
         for (index, step) in steps.enumerated() {
             if t < step.1 {
-                if index != lastIndex { lastIndex = index; log("mouse -> \(step.0)") }
+                if index != lastIndex {
+                    lastIndex = index; log("mouse -> \(step.0)\(parsed[index].2 ? " click" : "")")
+                    if parsed[index].2 { fakeClickAt = ProcessInfo.processInfo.systemUptime }
+                }
                 return step.0
             }
             t -= step.1

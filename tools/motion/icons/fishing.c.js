@@ -228,12 +228,12 @@ function fcRing(x, age, span, r0, r1) {
 }
 
 // ── timeline (64 frames at 8 fps) ───────────────────────────────────────────────────────────────────
-//  0– 8 still · 9, 11, 13 nibble: the rod tip and float bob on alternate frames, rings spread · 14–20 still
-// 21, 23 nibble · 25–28 the bite drags the float under, he leans in (anticipation)
+//  0– 8 still, 9, 11, 13 nibble: the rod tip and float bob on alternate frames, rings spread, 14–20 still
+// 21, 23 nibble, 25–28 the bite drags the float under, he leans in (anticipation)
 // 29–31 STRIKE: throws himself back, legs kick, hat pops, rod whips into a deep bend, fish out with a splash
 // 31–38 he holds it up; the fish swings and flaps, the rod answers each flap, legs swing back down
 // 39–46 he leans in and lowers the rod, paying out line; the fish slides back into the water (release)
-// 46–50 the float lands, bobs, a ring spreads; the rod springs back once · 50–63 still
+// 46–50 the float lands, bobs, a ring spreads; the rod springs back once, 50–63 still
 function fcBob(F, c, amp, w) { var u = (F - c) / (w || 0.9); return Math.abs(u) < 1 ? amp * Math.pow(Math.cos(u * Math.PI / 2), 2) : 0; }
 function fcKick(u, period, decay) { return u <= 0 ? 0 : Math.exp(-u / decay) * Math.sin(TAU * u / period); }
 var FC_G0 = [9.35, 7.8], FC_R0 = -32, FC_G1 = [8.1, 6.3], FC_R1 = -56, FC_LEN = 5.9;

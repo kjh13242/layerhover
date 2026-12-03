@@ -1,4 +1,4 @@
-// 작업 기록: Figma를 쓴 시간을 파일·페이지별로 모으고 페이지 이동을 센다.
+// 작업 기록: Figma를 쓴 시간을 파일, 페이지별로 모으고 페이지 이동을 센다.
 // 이 Mac에만 저장한다 (~/Library/Application Support/Layerhover/Activity/날짜.json). 밖으로 보내지 않는다.
 
 import AppKit
@@ -26,7 +26,7 @@ final class ActivityLog {
 
     var enabled = true
     static let focusMinimum: Double = 600   // 이만큼 이어져야 집중 시간으로 센다
-    static let idleLimit: Double = 120      // 키보드·마우스를 이만큼 안 쓰면 쉬는 것으로 본다
+    static let idleLimit: Double = 120      // 키보드, 마우스를 이만큼 안 쓰면 쉬는 것으로 본다
     static let breakLimit: Double = 30      // 다른 앱에 이만큼 있으면 작업 구간이 끊긴다
 
     // 시험할 때는 LAYERHOVER_ACTIVITY_DIR 로 다른 폴더를 쓴다 (실제 기록을 건드리지 않게)
@@ -53,7 +53,7 @@ final class ActivityLog {
         today = load(today.date) ?? today
     }
 
-    /// 1초쯤마다 불린다. figmaFront: Figma가 앞에 있는지. file·page: 지금 보고 있는 파일과 페이지.
+    /// 1초쯤마다 불린다. figmaFront: Figma가 앞에 있는지. file, page: 지금 보고 있는 파일과 페이지.
     func tick(figmaFront: Bool, file: String?, page: String?) {
         let now = ProcessInfo.processInfo.systemUptime
         defer { lastTick = now }
@@ -157,7 +157,7 @@ final class ActivityLog {
         dirty = false
     }
 
-    /// 키보드·마우스를 마지막으로 쓴 뒤 지난 시간(초)
+    /// 키보드, 마우스를 마지막으로 쓴 뒤 지난 시간(초)
     static func idleSeconds() -> Double {
         var iter: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"), &iter) == KERN_SUCCESS else { return 0 }

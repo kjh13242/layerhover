@@ -6,7 +6,7 @@
 import AppKit
 import SwiftUI
 
-/// 레이아웃은 4pt 격자를 따른다: 여백·간격·크기·모서리는 4의 배수. (예외: 선택 막대·스위치 안쪽의 2pt, 1pt 구분선, 환영 창 그림)
+/// 레이아웃은 4pt 격자를 따른다: 여백, 간격, 크기, 모서리는 4의 배수. (예외: 선택 막대, 스위치 안쪽의 2pt, 1pt 구분선, 환영 창 그림)
 enum LH {
     static let accent = Color(red: 0.05, green: 0.6, blue: 1.0)          // Figma 선택 파랑 #0D99FF
     static let panelWidth: CGFloat = 332
@@ -55,7 +55,7 @@ private struct SpriteRepresentable: NSViewRepresentable {
     func updateNSView(_ v: MarkSpriteView, context: Context) {
         v.color = color
         let key = "\(ObjectIdentifier(strips.one).hashValue)-\(playing)"
-        if v.identifier?.rawValue != key {            // 같은 그림·같은 상태면 움직임을 처음부터 다시 걸지 않는다
+        if v.identifier?.rawValue != key {            // 같은 그림, 같은 상태면 움직임을 처음부터 다시 걸지 않는다
             v.identifier = NSUserInterfaceItemIdentifier(key)
             v.show(strips, frames: frames, fps: fps, playing: playing)
         }
@@ -201,7 +201,7 @@ private struct ProminentGlass: ViewModifier {
 }
 
 /// 아이콘 — 디자인 시스템에서처럼 기호 자체 크기가 아니라 "칸" 크기로 다룬다.
-/// 칸은 16 · 20 · 24 · 32 중 하나. 기호는 칸 안쪽에 1/8 여백을 두고 비율을 지켜 맞춘다.
+/// 칸은 16, 20, 24, 32 중 하나. 기호는 칸 안쪽에 1/8 여백을 두고 비율을 지켜 맞춘다.
 /// 그래서 어느 자리에 넣어도 같은 정렬선과 여백을 가진다 (글자 크기를 바꿔 기호 크기를 맞추지 않는다).
 struct LHIcon: View {
     static let s16: CGFloat = 16, s20: CGFloat = 20, s24: CGFloat = 24, s32: CGFloat = 32
@@ -219,8 +219,8 @@ struct LHIcon: View {
 }
 
 /// 유리 칸 — 소개 페이지와 같은 재질: 반투명 흰 바탕 + 위쪽에서 빛을 받는 테두리 + 옅은 그림자.
-/// 뒤가 비치되 글씨가 묻히지 않도록, 패널·창 바탕은 시스템의 두꺼운 반투명 재질을 쓰고 그 위에 이 칸을 얹는다.
-/// macOS 26 이상에서는 시스템 Liquid Glass(굴절·빛 맺힘·가장자리 하이라이트)를 쓴다.
+/// 뒤가 비치되 글씨가 묻히지 않도록, 패널, 창 바탕은 시스템의 두꺼운 반투명 재질을 쓰고 그 위에 이 칸을 얹는다.
+/// macOS 26 이상에서는 시스템 Liquid Glass(굴절, 빛 맺힘, 가장자리 하이라이트)를 쓴다.
 /// 그림으로 저장할 때(--render-…)는 화면 밖에서 그려 시스템 유리가 안 보이므로 예전 유리를 쓴다.
 struct GlassFill: View {
     var radius: CGFloat = 8
@@ -229,7 +229,7 @@ struct GlassFill: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         if useSystemGlass {
-            // Apple 규칙: 유리 위에 유리를 겹치지 않는다. 패널·창 바탕이 이미 시스템 유리이므로
+            // Apple 규칙: 유리 위에 유리를 겹치지 않는다. 패널, 창 바탕이 이미 시스템 유리이므로
             // 그 위의 칸은 유리가 아니라 유리를 통과해 보이는 옅은 채움(시스템 컨트롤과 같은 층)으로 그린다.
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             shape
@@ -252,7 +252,7 @@ struct GlassFill: View {
     }
 }
 
-/// 창 전체의 유리 바탕(설정 창, 환영 창): 창 뒤(바탕화면·다른 앱)를 흐리게 비추고, 창 색을 얇게 한 겹 깐다.
+/// 창 전체의 유리 바탕(설정 창, 환영 창): 창 뒤(바탕화면, 다른 앱)를 흐리게 비추고, 창 색을 얇게 한 겹 깐다.
 /// 창은 isOpaque = false, backgroundColor = .clear 여야 뒤가 비친다.
 /// 창 바탕은 유리가 아니라 서리 낀 창 재질이다: 뒤가 은은히 비치되 글씨는 늘 또렷하다.
 /// 유리(Liquid Glass)는 그 위에 뜨는 옆줄 판 같은 '길잡이' 층에만 쓴다 (Apple 규칙: 내용 층에는 유리를 쓰지 않는다).
@@ -265,7 +265,7 @@ struct WindowGlass: View {
     }
 }
 
-/// 패널·창의 바탕: 두꺼운 반투명 재질(뒤가 흐릿하게 비친다) + 아주 옅은 창 색 한 겹(밝은 그림 위에서도 글씨가 또렷하게)
+/// 패널, 창의 바탕: 두꺼운 반투명 재질(뒤가 흐릿하게 비친다) + 아주 옅은 창 색 한 겹(밝은 그림 위에서도 글씨가 또렷하게)
 struct FrostedBackdrop: View {
     var body: some View {
         if useSystemGlass {
@@ -319,8 +319,9 @@ final class MenuModel: ObservableObject {
     @Published var collapse: Int? = 1
     @Published var rightEdge = false
     @Published var minimizeByDefault = true
+    @Published var openOnSelect = true
     @Published var showChip = true
-    @Published var chipPlace = 0           // PageChipPlace: 0 왼쪽 아래 · 1 왼쪽 위 · 2 가운데 위
+    @Published var chipPlace = 0           // PageChipPlace: 0 왼쪽 아래, 1 왼쪽 위, 2 가운데 위
     @Published var workLog = true
     @Published var launchAtLogin = false
     @Published var settingsPane: SettingsPane = .reveal
@@ -347,6 +348,7 @@ final class MenuModel: ObservableObject {
         var setCollapse: (Int) -> Void = { _ in }
         var toggleRightEdge: () -> Void = {}
         var toggleMinimize: () -> Void = {}
+        var toggleOpenOnSelect: () -> Void = {}
         var toggleChip: () -> Void = {}
         var setChipPlace: (Int) -> Void = { _ in }
         var toggleWorkLog: () -> Void = {}
@@ -382,10 +384,10 @@ enum Cheer {
         if !trusted { return L("권한이 필요해요", "Needs permission") }
         if !awake { return L("쉬는 중", "Paused") }
         if logging {
-            if streak >= 90 * 60 { return L("\(duration(streak))째 · 쉬어요", "\(duration(streak)) · take a break") }
+            if streak >= 90 * 60 { return L("\(duration(streak))째, 쉬어요", "\(duration(streak)), take a break") }
             if streak >= 50 * 60 { return L("\(duration(streak))째 집중 중", "\(duration(streak)) in focus") }
-            if hour >= 22 && active > 0 { return L("늦었어요 · 마무리해요", "It's late · wrap up") }
-            if active >= 6 * 3600 { return L("오늘 \(duration(active)) · 충분해요", "\(duration(active)) today · enough") }
+            if hour >= 22 && active > 0 { return L("늦었어요, 마무리해요", "It's late, wrap up") }
+            if active >= 6 * 3600 { return L("오늘 \(duration(active)), 충분해요", "\(duration(active)) today, enough") }
             if active >= 60 { return L("오늘 \(duration(active))", "\(duration(active)) today") }
         }
         if !figmaRunning { return L("Figma를 기다려요", "Waiting for Figma") }
@@ -405,7 +407,7 @@ struct MenuPanelView: View {
     @State private var hoveredRow: String?
     @State private var hoveredTile: String?
     /// 칸 → 세부 화면 (제어 센터와 같은 짜임): 누른 칸의 유리가 제자리에서 커져 세부 화면 한 장이 된다.
-    /// 칸의 얼굴(동그라미·이름)은 앞쪽에서 사라지고, 세부 내용은 유리 안에서 나타난다. 나머지 칸은 그 아래에서 흐려진다.
+    /// 칸의 얼굴(동그라미, 이름)은 앞쪽에서 사라지고, 세부 내용은 유리 안에서 나타난다. 나머지 칸은 그 아래에서 흐려진다.
     /// 닫을 때는 거꾸로 줄어들어 칸으로 돌아간다. morph 0 = 첫 화면, 1 = 세부 화면.
     @State private var morph: CGFloat
     @State private var card: PanelDetail?            // 커지거나 줄어드는 중이거나 펼쳐진 세부 화면
@@ -423,13 +425,13 @@ struct MenuPanelView: View {
     }
 
     // 제어 센터를 그대로 따른다 (2배 해상도 캡처에서 잰 값):
-    //  한 단위 64 · 사이 12 · 폭 4단위 292 · 메뉴 막대 아래 12
+    //  한 단위 64, 사이 12, 폭 4단위 292, 메뉴 막대 아래 12
     //  모양: 높이 64 칸은 알약, 1×1은 동그라미, 2×2는 둥글기 30
-    //  안쪽: 2×1 칸은 동그라미 36이 왼쪽 14에서, 글자는 57에서 · 큰 칸 여백 15
-    //  글자: 제목 12 semibold 흰색 92% · 아래 줄 12 흰색 75%
-    //   (제어 센터 Bluetooth·AirDrop 칸 2배 캡처: "AirDrop" 잉크 89×23px, "Bluetooth" 111px, "끔" 19×20px 가
+    //  안쪽: 2×1 칸은 동그라미 36이 왼쪽 14에서, 글자는 57에서, 큰 칸 여백 15
+    //  글자: 제목 12 semibold 흰색 92%, 아래 줄 12 흰색 75%
+    //   (제어 센터 Bluetooth, AirDrop 칸 2배 캡처: "AirDrop" 잉크 89×23px, "Bluetooth" 111px, "끔" 19×20px 가
     //    SF 12 semibold / 12 regular 로 그린 것과 정확히 같다)
-    //  칸을 누르면 펼쳐지는 세부 화면: 폭 307 · 둥글기 26 · 제목 15 굵게 · 줄 32 · 동그라미 26 · 여백 14
+    //  칸을 누르면 펼쳐지는 세부 화면: 폭 307, 둥글기 26, 제목 15 굵게, 줄 32, 동그라미 26, 여백 14
     static let unit: CGFloat = 64
     static let gap: CGFloat = 12
     static func span(_ n: CGFloat) -> CGFloat { unit * n + gap * (n - 1) }
@@ -595,7 +597,7 @@ struct MenuPanelView: View {
         .padding(.horizontal, 14)
         .frame(width: width, height: MenuPanelView.unit)
         // 자세히로 들어가는 칸: 마우스를 올리면 › 가 뜬다 (제어 센터 Bluetooth 칸 2배 캡처 실측:
-        // 보이는 획 5.5×10.5pt·굵기 2pt = chevron.right 12pt semibold, 보이는 오른쪽 끝이 칸 끝에서 14.85pt,
+        // 보이는 획 5.5×10.5pt, 굵기 2pt = chevron.right 12pt semibold, 보이는 오른쪽 끝이 칸 끝에서 14.85pt,
         // 세로 가운데, 흰색 46%)
         .overlay(alignment: .trailing) {
             if chevron {
@@ -608,7 +610,7 @@ struct MenuPanelView: View {
         .contentShape(pill)
     }
 
-    /// 2×1 칸 — 제어 센터 규칙 (Apple 사용 설명서: '아이콘을 클릭하여 기능을 켜거나 끄기 · 항목을 클릭하여 옵션 표시하기').
+    /// 2×1 칸 — 제어 센터 규칙 (Apple 사용 설명서: '아이콘을 클릭하여 기능을 켜거나 끄기, 항목을 클릭하여 옵션 표시하기').
     ///  동그라미를 누르면 그 기능을 켜고 끈다 (채워진 동그라미 = 켜짐). 나머지(이름 쪽)를 누르면 자세히로 들어간다.
     ///  칸 전체 유리는 아래의 '자세히' 단추가 맡고, 그 위 같은 자리에 동그라미 단추를 얹는다.
     private func splitTile<Disc: View>(id: String, title: String, note: String, isOn: Bool, dimmed: Bool = false,
@@ -648,7 +650,7 @@ struct MenuPanelView: View {
 
     /// 2×2 오늘 작업 칸 (제어 센터의 '재생 중' 칸 자리). 누르면 작업 기록 창이 열린다 (작업 기록 칸의 이름 쪽과 같다).
     ///  바탕: 적정 근무시간(하루 8시간) 막대 — 오늘 작업한 만큼 칸 바탕이 아래에서부터 차오른다. 8시간을 넘기면 주황으로 가득 찬다.
-    ///  위: 오늘 Figma에서 작업한 시간을 크게 (건강·스크린 타임처럼 숫자는 크게, 단위는 작게).
+    ///  위: 오늘 Figma에서 작업한 시간을 크게 (건강, 스크린 타임처럼 숫자는 크게, 단위는 작게).
     ///  아래 한 줄: 쉬지 않고 이어서 일한 시간. 50분을 넘기면 주황 '쉬어 갈 때예요', 8시간을 넘기면 주황 '오늘은 충분해요'.
     ///  이어서 일한 게 1분도 안 됐으면 비운다. 작업 기록을 끄면 그때까지 센 시간을 흐리게 두고 '기록 꺼짐'.
     private var statusModule: some View {
@@ -676,7 +678,7 @@ struct MenuPanelView: View {
                         .foregroundStyle(over ? titleStyle : note.warn ? warnColor : noteStyle).lineLimit(1).minimumScaleFactor(0.85)
                 }
             }
-            // 제어 센터 '재생 중' 칸 실측: 내용이 왼쪽·위 14에서, 아래 끝은 바닥에서 19
+            // 제어 센터 '재생 중' 칸 실측: 내용이 왼쪽, 위 14에서, 아래 끝은 바닥에서 19
             .padding(.top, 14).padding(.horizontal, 14).padding(.bottom, 18)
             .frame(width: MenuPanelView.column, height: MenuPanelView.span(2), alignment: .topLeading)
             .background { dayBar(min(1, model.todayActive / Cheer.workDay), over: over).opacity(logging ? 1 : 0.4) }
@@ -695,7 +697,7 @@ struct MenuPanelView: View {
         .accessibilityHint(L("작업 기록 창을 열어요", "Opens the activity window"))
     }
 
-    /// 적정 근무시간 막대: 칸 바탕 자체가 막대다. 제어 센터의 큰 밝기·소리 막대처럼 아래에서부터 차오르고, 칸 모양으로 잘린다.
+    /// 적정 근무시간 막대: 칸 바탕 자체가 막대다. 제어 센터의 큰 밝기, 소리 막대처럼 아래에서부터 차오르고, 칸 모양으로 잘린다.
     ///  (가로로 차게 하면 경계가 큰 숫자를 세로로 갈라 읽기 어렵다. 세로는 경계가 줄 사이를 지난다)
     private func dayBar(_ fraction: Double, over: Bool) -> some View {
         let dark = scheme == .dark
@@ -709,7 +711,7 @@ struct MenuPanelView: View {
         .accessibilityHidden(true)
     }
 
-    /// 시간 길이: 숫자는 크게, 단위는 작게 (건강·스크린 타임과 같은 표기). 2시간 40분 · 2h 40m
+    /// 시간 길이: 숫자는 크게, 단위는 작게 (건강, 스크린 타임과 같은 표기). 2시간 40분, 2h 40m
     private func durationText(_ seconds: Double) -> Text {
         let m = Int(seconds / 60), h = m / 60, r = m % 60
         func n(_ v: Int) -> Text { Text(verbatim: "\(v)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit() }
@@ -757,7 +759,7 @@ struct MenuPanelView: View {
         .accessibilityLabel(L("Figma 페이지 검색", "Find a Figma page"))
     }
 
-    /// 2×1 아이콘: 동그라미 = 메뉴 막대 아이콘 보이기·숨기기 (숨겨도 패널 꺼내기·작업 기록은 그대로 돈다.
+    /// 2×1 아이콘: 동그라미 = 메뉴 막대 아이콘 보이기, 숨기기 (숨겨도 패널 꺼내기, 작업 기록은 그대로 돈다.
     /// 숨긴 뒤에는 Layerhover를 다시 열면 아이콘이 돌아온다), 이름 쪽 = 자세히 (아이콘 고르기).
     /// 아래 줄은 지금 아이콘 이름, 숨겼으면 '숨김'. 숨기면 기호에 사선을 긋는다.
     private var iconModule: some View {
@@ -786,7 +788,7 @@ struct MenuPanelView: View {
     }
 
     /// 2×1 패널 꺼내기: 동그라미 = 켜고 끄기 (채워지면 켜짐, 끄면 화면 끝에 닿아도 패널이 나오지 않는다),
-    /// 이름 쪽 = 자세히 (속도·꺼내는 곳). 권한이 없으면 누를 수 없으니 Figma 칸처럼 흐리게.
+    /// 이름 쪽 = 자세히 (속도, 꺼내는 곳). 권한이 없으면 누를 수 없으니 Figma 칸처럼 흐리게.
     private var revealModule: some View {
         let on = model.enabled
         return splitTile(id: "reveal", title: L("패널 꺼내기", "Edge Peek"), note: on ? L("켬", "On") : L("끔", "Off"),
@@ -837,7 +839,7 @@ struct MenuPanelView: View {
         }
     }
 
-    // MARK: 펼친 화면: 메뉴 막대 (제어 센터의 집중 모드·사운드 세부 화면과 같은 짜임)
+    // MARK: 펼친 화면: 메뉴 막대 (제어 센터의 집중 모드, 사운드 세부 화면과 같은 짜임)
 
     private var menuBarDetail: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -888,8 +890,11 @@ struct MenuPanelView: View {
             choiceRow(L("넣을 때", "Fold away"), options: speeds, selection: model.collapse, width: 186, action: model.actions.setCollapse)
             detailDivider
             sectionLabel(L("꺼내는 곳", "Where"))
-            choiceRow(L("오른쪽 끝 · 속성 패널", "Right edge · Properties"), options: onOff, selection: model.rightEdge ? 0 : 1, width: 96) { i in
+            choiceRow(L("오른쪽 끝에서 속성 패널", "Properties at the right edge"), options: onOff, selection: model.rightEdge ? 0 : 1, width: 96) { i in
                 if (i == 0) != model.rightEdge { model.actions.toggleRightEdge() }
+            }
+            choiceRow(L("선택하면 꺼내기", "Reveal on select"), options: onOff, selection: model.openOnSelect ? 0 : 1, width: 96) { i in
+                if (i == 0) != model.openOnSelect { model.actions.toggleOpenOnSelect() }
             }
             choiceRow(L("새 파일은 패널을 접고 시작", "Start new files minimized"), options: onOff, selection: model.minimizeByDefault ? 0 : 1, width: 96) { i in
                 if (i == 0) != model.minimizeByDefault { model.actions.toggleMinimize() }
@@ -1011,7 +1016,7 @@ struct MenuPanelView: View {
 
 /// 이 앱이 하는 일을 한 장면으로 보여 주는 그림: 어두운 Figma 화면에서 포인터가 왼쪽 끝에 닿으면 레이어 패널이 나온다.
 /// phase 0~1 이 한 바퀴. 멈춘 그림이 필요하면 phase 를 정해 준다.
-/// 움직이는 조각(레이어 패널·끝선·포인터)은 Core Animation 이 화면 주기로 움직인다(EdgeDemoMotion, LoopMotion.swift).
+/// 움직이는 조각(레이어 패널, 끝선, 포인터)은 Core Animation 이 화면 주기로 움직인다(EdgeDemoMotion, LoopMotion.swift).
 /// 예전에는 매 장면을 다시 그리느라 초당 20장으로 낮춰 두었다.
 struct EdgeDemo: View {
     var fixedPhase: Double? = nil
@@ -1027,7 +1032,7 @@ struct EdgeDemo: View {
     private static func ease(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
 
     /// 한 바퀴(t 0~1) 안에서 움직이는 조각들의 자리. 정지 화면과 Core Animation 이 같은 값을 쓴다.
-    /// 0~0.25 포인터가 끝으로 간다 · 0.25~0.4 패널이 나온다 · 0.4~0.65 머문다 · 0.65~0.8 포인터가 나간다 · 0.8~0.92 패널이 접힌다
+    /// 0~0.25 포인터가 끝으로 간다, 0.25~0.4 패널이 나온다, 0.4~0.65 머문다, 0.65~0.8 포인터가 나간다, 0.8~0.92 패널이 접힌다
     struct Pose { var panelX: CGFloat; var glow: Double; var pointer: CGPoint }
     static func pose(_ t: Double) -> Pose {
         let toEdge = ease(t / 0.25), away = ease((t - 0.62) / 0.18)
@@ -1131,7 +1136,7 @@ struct WelcomeView: View {
                     L("화면 왼쪽 끝에 마우스를 대면 나오고, 벗어나면 다시 들어가요.", "Push the pointer against the left edge. Move off the panel and it folds away."), nil)
                 tip("doc.text.magnifyingglass", L("페이지 이동", "Pages"),
                     L("왼쪽 아래 페이지 이름을 눌러 이름으로 찾아 이동해요.", "Click the page name at the bottom left to find a page by name."), nil)
-                tip("arrow.left.arrow.right", L("이전·다음 페이지", "Back and forward"),
+                tip("arrow.left.arrow.right", L("앞뒤 페이지", "Back and forward"),
                     L("페이지 이름 옆 ‹ › 로 방금 보던 페이지를 오가요.", "Use ‹ › next to the page name to hop between recent pages."), nil)
             }
             .padding(.top, 20)
@@ -1168,7 +1173,7 @@ struct WelcomeView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(model.trusted
                      ? L("Figma로 가서 마우스를 화면 왼쪽 끝에 대 보세요.", "Switch to Figma and push the pointer against the left edge.")
-                     : L("Figma의 접기·펼치기 버튼을 대신 누르는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
+                     : L("Figma의 접기와 펼치기 버튼을 대신 누르는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
                          "Used only to press Figma's minimize and expand buttons. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !model.trusted {
@@ -1208,8 +1213,8 @@ struct WelcomeView: View {
 
 /// 꺼진 기능의 기호: 왼쪽 위에서 오른쪽 아래로 사선을 긋는다 (macOS의 '…slash' 기호와 같은 표시).
 /// 사선 양옆은 기호를 비워 사선이 기호와 떨어져 또렷하게 보인다.
-///  제어 센터 AirDrop 꺼짐 칸 2배 캡처 실측: 사선 길이 22pt·굵기 1.6pt, 양옆 비운 틈 1.5pt, 기울기는 기호 잉크 상자의
-///  대각선을 따른다 (AirDrop 49°, SF 기호 wifi.slash 39°·bell.slash 47°) — 그래서 기호마다 angle 을 따로 준다.
+///  제어 센터 AirDrop 꺼짐 칸 2배 캡처 실측: 사선 길이 22pt, 굵기 1.6pt, 양옆 비운 틈 1.5pt, 기울기는 기호 잉크 상자의
+///  대각선을 따른다 (AirDrop 49°, SF 기호 wifi.slash 39°, bell.slash 47°) — 그래서 기호마다 angle 을 따로 준다.
 struct OffSlash: ViewModifier {
     let off: Bool
     var length: CGFloat = 22
@@ -1258,8 +1263,8 @@ struct GridFade: ViewModifier, Animatable {
     }
 }
 
-/// 누른 칸의 유리가 세부 화면으로 커지는 카드. progress 0 이면 칸 자리·알약 모양, 1 이면 세부 화면 자리(패널 왼쪽 위)·둥글기 26.
-/// 자리·크기·둥글기가 함께 움직이고, 칸 얼굴은 앞 30% 안에 사라지며, 세부 내용은 20%~70% 사이에 유리 안에서 나타난다.
+/// 누른 칸의 유리가 세부 화면으로 커지는 카드. progress 0 이면 칸 자리, 알약 모양, 1 이면 세부 화면 자리(패널 왼쪽 위), 둥글기 26.
+/// 자리, 크기, 둥글기가 함께 움직이고, 칸 얼굴은 앞 30% 안에 사라지며, 세부 내용은 20%~70% 사이에 유리 안에서 나타난다.
 /// 내용은 제 크기로 왼쪽 위에 붙어 있고 유리 모양으로 잘린다 (늘었다 줄었다 하지 않는다).
 struct MorphCard: ViewModifier, Animatable {
     var progress: CGFloat

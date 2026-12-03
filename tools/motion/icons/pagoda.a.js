@@ -1,4 +1,4 @@
-// 석탑 (Stone pagoda) — variant A · recognizability first
+// 석탑 (Stone pagoda) — variant A, recognizability first
 // Reference: Bulguksa Seokgatap (불국사 삼층석탑), with its width ratios kept (lower/upper base ≈ 1.2–1.4,
 // upper base/body 1 ≈ 1.8, roof 1 ≈ 0.9 × upper base, bodies ≈ 0.5–0.6 × their roofs) and exaggerated as a whole
 // for the 18 pt grid. One symmetric hand-drawn outline carries the silhouette: two-tier base with 0.9 pt cover

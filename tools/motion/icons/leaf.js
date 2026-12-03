@@ -2,12 +2,12 @@
 // "나뭇잎은 가지에 하나 펴있는걸로 이것도 바람 부는거에 따라 흔들흔들하게."
 //
 // What makes it read as "one leaf, spread open, on a branch" at 18 pt:
-//   · the blade — broad, slightly unequal shoulders, margins that turn concave and draw out into a drip tip
+//  , the blade — broad, slightly unequal shoulders, margins that turn concave and draw out into a drip tip
 //     (the acuminate tip is what separates a leaf from an almond, a petal or a flame), a decurrent base that
 //     flows out of the stalk instead of a blade sitting on a stick;
-//   · the venation — a tapering midrib and two near-opposite pairs of arching side veins, carved as cuts that
+//  , the venation — a tapering midrib and two near-opposite pairs of arching side veins, carved as cuts that
 //     thin out to points, with softly rounded crotches;
-//   · the branch — a woody twig: oblique pruning cut, gentle taper, a slight angle at the node, a slender
+//  , the branch — a woody twig: oblique pruning cut, gentle taper, a slight angle at the node, a slender
 //     pointed terminal bud; the petiole leaves the node on a trumpet-flared foot and curves into the blade.
 // Pose: the leaf stands up from the twig and leans a little towards the bud — the archetypal leaf angle.
 //

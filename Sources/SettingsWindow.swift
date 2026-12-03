@@ -121,7 +121,7 @@ struct SettingRow<Trailing: View>: View {
     }
 }
 
-/// 켬·끔 두 칸 — 스위치 대신 속도 고르기와 같은 선택 막대를 쓴다 (한 가지 조작 방식)
+/// 켬, 끔 두 칸 — 스위치 대신 속도 고르기와 같은 선택 막대를 쓴다 (한 가지 조작 방식)
 struct SettingSwitch: View {
     let isOn: Bool
     let label: String
@@ -136,7 +136,7 @@ struct SettingSwitch: View {
 
 /// 속도 미리보기: 작은 화면에서 커서가 끝에 닿고 → 고른 만큼 기다렸다 → 패널이 나오고 → 벗어나면 고른 만큼 뒤에 접힌다.
 /// 실제 지연(0~0.4초)은 너무 짧아 보이지 않으니 차이가 보이도록 늘려 보여 준다.
-/// 움직이는 조각(끝선·패널·커서)은 Core Animation 이 화면 주기로 움직인다(SpeedPreviewMotion, LoopMotion.swift).
+/// 움직이는 조각(끝선, 패널, 커서)은 Core Animation 이 화면 주기로 움직인다(SpeedPreviewMotion, LoopMotion.swift).
 /// 예전에는 매 장면을 다시 그리느라 초당 30장으로 낮춰 두었다.
 struct SpeedPreview: View {
     let reveal: Int?
@@ -153,7 +153,7 @@ struct SpeedPreview: View {
             self.collapse = [0, 0.4, 1.1][collapse ?? 1]
         }
         var total: Double { Self.move + reveal + Self.slide + Self.hold + Self.back + collapse + Self.slide + Self.rest }
-        /// 패널이 막 다 나온 때 (동작 줄이기·그림 저장에서 보여 주는 장면)
+        /// 패널이 막 다 나온 때 (동작 줄이기, 그림 저장에서 보여 주는 장면)
         var opened: Double { Self.move + reveal + Self.slide }
     }
 
@@ -219,7 +219,7 @@ struct SpeedPreview: View {
 }
 
 /// 페이지 버튼 위치: 작은 Figma 화면 위의 세 자리 중 하나를 직접 누른다.
-/// 고른 자리에는 페이지 버튼이 놓이고, 나머지는 점선 빈자리로 보인다. (Figma의 위쪽 파일 이름·공유 칸, 아래 도구 막대는 회색으로)
+/// 고른 자리에는 페이지 버튼이 놓이고, 나머지는 점선 빈자리로 보인다. (Figma의 위쪽 파일 이름, 공유 칸, 아래 도구 막대는 회색으로)
 struct ChipPlacePicker: View {
     let selection: Int
     let enabled: Bool
@@ -497,6 +497,11 @@ struct SettingsView: View {
             SettingsCard(title: L("꺼내는 곳", "Where")) {
                 EdgePicker(right: model.rightEdge, toggleRight: model.actions.toggleRightEdge)
                 CardDivider()
+                SettingRow(title: L("선택하면 꺼내기", "Reveal on select"),
+                           note: L("캔버스에서 고르면 양쪽 패널이 나오고, 선택을 풀면 들어가요", "Selecting on the canvas brings both panels out; deselecting puts them away")) {
+                    SettingSwitch(isOn: model.openOnSelect, label: L("선택하면 꺼내기", "Reveal on select"), action: model.actions.toggleOpenOnSelect)
+                }
+                CardDivider()
                 SettingRow(title: L("새 파일은 패널을 접고 시작", "Start new files minimized"),
                            note: L("처음 여는 파일을 최소화 모드(⇧⌘\\)로 열어요", "Files you open for the first time start in Minimize UI (⇧⌘\\)")) {
                     SettingSwitch(isOn: model.minimizeByDefault, label: L("새 파일은 패널을 접고 시작", "Start new files minimized"), action: model.actions.toggleMinimize)
@@ -540,7 +545,7 @@ struct SettingsView: View {
                 }
                 CardDivider()
                 SettingRow(title: L("이번 주 작업 기록", "This week's activity"),
-                           note: L("요일·파일별로 모아 보고 내보낼 수 있어요", "By day and by file, with export")) {
+                           note: L("요일별, 파일별로 모아 보고 내보낼 수 있어요", "By day and by file, with export")) {
                     Button(L("열기…", "Open…"), action: model.actions.showSummary).controlSize(.regular)
                 }
             }
@@ -581,7 +586,7 @@ struct SettingsView: View {
             }
             SettingsCard(title: L("권한", "Permissions")) {
                 SettingRow(title: L("손쉬운 사용", "Accessibility"),
-                           note: L("Figma의 접기·펼치기 버튼을 대신 누르는 데만 써요", "Used only to press Figma's minimize and expand buttons")) {
+                           note: L("Figma의 접기와 펼치기 버튼을 대신 누르는 데만 써요", "Used only to press Figma's minimize and expand buttons")) {
                     if model.trusted {
                         Label(L("켜져 있음", "On"), systemImage: "checkmark.circle.fill")
                             .font(.system(size: 12)).foregroundStyle(.secondary)

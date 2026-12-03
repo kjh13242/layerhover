@@ -4,9 +4,9 @@
 // 하는 일
 //   1. 지금 앞에 있는 앱을 기억하고 Figma를 앞으로 가져온다 (버튼은 Figma가 앞에 있을 때만 뜬다).
 //   2. Figma 도구 막대 위치(손쉬운 사용)와 Layerhover 버튼 창 위치(창 목록)를 읽는다.
-//   3. 화면을 찍어서 같은 부위의 픽셀을 비교한다: 크기·줄 맞춤·간격, 바탕, 가장자리 빛, 그림자, 모서리, 마우스 올림 색.
+//   3. 화면을 찍어서 같은 부위의 픽셀을 비교한다: 크기, 줄 맞춤, 간격, 바탕, 가장자리 빛, 그림자, 모서리, 마우스 올림 색.
 //   4. 원래 앱과 마우스 위치를 되돌리고, 항목별 결과와 비교 이미지를 남긴다.
-// 필요 권한: 터미널에 손쉬운 사용·화면 기록 권한. Layerhover(또는 시험용 빌드)이 실행 중이어야 한다.
+// 필요 권한: 터미널에 손쉬운 사용, 화면 기록 권한. Layerhover(또는 시험용 빌드)이 실행 중이어야 한다.
 import AppKit
 import ApplicationServices
 
@@ -14,7 +14,7 @@ let outDir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.
 try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 let tolerance = 3  // 색 차이 허용 (0~255 중)
 
-// MARK: 화면·창 정보
+// MARK: 화면, 창 정보
 
 func attr(_ e: AXUIElement, _ n: String) -> AnyObject? {
     var v: AnyObject?
@@ -115,13 +115,13 @@ for chip in chipFrames {
             ?? toolbarFrames.min(by: { abs($0.minX - chip.maxX) < abs($1.minX - chip.maxX) }) else { continue }
     let tag = "[x=\(Int(chip.minX))]"
 
-    // 크기·줄 맞춤·간격
+    // 크기, 줄 맞춤, 간격
     expect("\(tag) 높이", chip.height == bar.height, "버튼 \(chip.height) / 도구 막대 \(bar.height)")
     expect("\(tag) 위 끝 맞춤", chip.minY == bar.minY, "버튼 \(chip.minY) / 도구 막대 \(bar.minY)")
     let gap = bar.minX - chip.maxX
     expect("\(tag) 도구 막대와의 간격", gap >= 8 && (chip.width >= 280 || gap == 8), "\(gap)pt (8 이상, 폭이 줄었으면 정확히 8)")
 
-    // 바탕: 위쪽 여백 안 (버튼·글자가 없는 곳)
+    // 바탕: 위쪽 여백 안 (버튼, 글자가 없는 곳)
     compare("\(tag) 바탕색", px(shot, chip.minX + 20, chip.minY + 4), px(shot, bar.minX + 20, bar.minY + 4))
 
     // 가장자리 빛: 상자 안쪽 첫 픽셀 줄. 모서리를 피해 직선 부분에서 잰다.
@@ -208,7 +208,7 @@ for chip in chipFrames {
         moveMouse(CGPoint(x: line.midX, y: line.midY))
         Thread.sleep(forTimeInterval: 0.35)
         let hoverBar = capture("hover-toolbar")
-        // 버튼 칸 왼쪽 위 안쪽 (아이콘·글자를 피한 곳)
+        // 버튼 칸 왼쪽 위 안쪽 (아이콘, 글자를 피한 곳)
         compare("\(tag) 마우스 올림 색", px(hoverChip, chip.minX + 8 + 2, chip.minY + 8 + 2),
                 px(hoverBar, line.minX + 2, line.minY + 2))
     } else {

@@ -88,8 +88,8 @@ var BP_SHR = [7.85, 8.75];          // right shoulder joint (upright frame; the 
 var BP_HAND = 1.35;                 // hand length
 
 // ── timeline: 48 frames ──────────────────────────────────────────────────────────────────────────
-// 0–5 pensive · 5–17 the hand eases, back straightens, head lifts (head lags) · 17–21 shoulders settle ·
-// 21–27 upright, one breath · 27–40 sinks back, the head bows to the hand last · 40–47 pensive
+// 0–5 pensive, 5–17 the hand eases, back straightens, head lifts (head lags), 17–21 shoulders settle , 
+// 21–27 upright, one breath, 27–40 sinks back, the head bows to the hand last, 40–47 pensive
 var BP_K = [[0, 0], [6, 0], [17, 1.12, easeInOut], [21, 1], [27, 1], [38, -0.05, easeInOut], [44, 0], [48, 0]];
 var BP_KA = [[0, 0], [4, 0], [5, 0.3, linear], [15, 1, easeOut], [28, 1], [38, 0.3, easeInOut], [39, 0, linear], [48, 0]];
 var BP_KH = [[0, 0], [7, 0], [19, 1, easeInOut], [26, 1], [38, 0, easeInOut], [48, 0]];

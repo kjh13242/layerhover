@@ -19,7 +19,7 @@ var WV_BASE = 14;     // the surface the poses are drawn on (design coordinates)
 // A different angleOut makes a designed corner (the lip tip). Handles < 0 are automatic (circular-arc
 // length for the angle each end makes with its chord, times |h|). Every wave pose uses the same ten
 // anchors in the same roles, so in-betweens never lose the lip:
-//   0 foot · 1 back · 2 crest · 3 lip front · 4 lip low · 5 tip · 6 underside · 7 ceiling · 8 wall · 9 trough
+//   0 foot, 1 back, 2 crest, 3 lip front, 4 lip low, 5 tip, 6 underside, 7 ceiling, 8 wall, 9 trough
 function wvDir(a) { var r = a * Math.PI / 180; return [Math.cos(r), Math.sin(r)]; }
 // Handles < 0 are automatic: the circular-arc length for the angle each end makes with the chord.
 function wvFit(p, q, a) {
@@ -53,7 +53,7 @@ function wvPrep(A) {
 function wvLocal(A, X) { return wvPrep(A).map(function (r) { return [r[0] - X, r[1] - WV_BASE, r[2], r[3], r[4], r[5]]; }); }
 
 // A crafted pose pitched forward and pressed down: every anchor and both of its handles go through
-// (x, y) → (x + k·h·(0.3 + 0.7·h/H), y·sy), h = height above the water, H = crest height. The foot stays
+// (x, y) → (x + k, h, (0.3 + 0.7, h/H), y, sy), h = height above the water, H = crest height. The foot stays
 // where it is, the top travels furthest (a bend, not a shear), and the curves stay the drawn curves.
 // Used for the throw and the crash: the poster curl pitches forward and collapses.
 function wvWrap(a, ref) { while (a - ref > 180) a -= 360; while (ref - a > 180) a += 360; return a; }
@@ -109,7 +109,7 @@ function wvArc(C, R, a, b) {   // cubic(s) along a circle (angles of the inward 
   for (var i = 0; i < n; i++) {
     var u0 = a + (b - a) * i / n, u1 = a + (b - a) * (i + 1) / n, h = 4 / 3 * Math.tan((u1 - u0) / 4) * R;
     var p0 = [C[0] - Math.cos(u0) * R, C[1] - Math.sin(u0) * R], p1 = [C[0] - Math.cos(u1) * R, C[1] - Math.sin(u1) * R];
-    // tangent of the point C − R·(cos u, sin u) with respect to u is R·(sin u, −cos u)
+    // tangent of the point C − R, (cos u, sin u) with respect to u is R, (sin u, −cos u)
     d += wvC([p0[0] + Math.sin(u0) * h, p0[1] - Math.cos(u0) * h], [p1[0] - Math.sin(u1) * h, p1[1] + Math.cos(u1) * h], p1);
   }
   return d;

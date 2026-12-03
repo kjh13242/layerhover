@@ -48,7 +48,7 @@
 //
 // ── Point transforms (functions (x, y) → [x, y]) ─────────────────────────────────────────────────
 //   rot(cx, cy, deg, dx, dy)   move(dx, dy)   scaleAt(cx, cy, sx, sy)   chain(f1, f2, ...) (applied in order)
-//   bend(x0, y0, x1, y1, deflect)   bends everything along the axis (x0,y0)→(x1,y1) sideways by deflect·s²
+//   bend(x0, y0, x1, y1, deflect)   bends everything along the axis (x0,y0)→(x1,y1) sideways by deflect, s²
 //                                   (s = 0 at the root, 1 at the tip; + = to the left of the axis direction)
 //
 // ── Timing (t in 0..1) ───────────────────────────────────────────────────────────────────────────

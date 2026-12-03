@@ -1,9 +1,9 @@
 // 미리 정해진 반복 움직임을 Core Animation 에 맡긴다.
 //
 // 환영 창의 가장자리 그림과 설정 창의 속도 미리보기는 매 장면을 SwiftUI 로 다시 그렸다(TimelineView).
-// 장면마다 앱의 메인 스레드가 일해야 해서, CPU를 아끼려고 초당 20장·30장으로 낮춰 두었다
+// 장면마다 앱의 메인 스레드가 일해야 해서, CPU를 아끼려고 초당 20장, 30장으로 낮춰 두었다
 // (환영 창이 떠 있는 동안 CPU 3~4%, 2026-11-26 실측). 그래서 120Hz 화면에서는 다른 움직임보다 거칠게 보였다.
-// 여기서는 움직이는 조각을 레이어로 한 번 올려 두고, 한 바퀴 동안의 자리·투명도를 촘촘한 키프레임(초당 240개)으로 넘긴다.
+// 여기서는 움직이는 조각을 레이어로 한 번 올려 두고, 한 바퀴 동안의 자리, 투명도를 촘촘한 키프레임(초당 240개)으로 넘긴다.
 // 그 뒤로는 시스템이 화면 주기대로 움직이고 앱은 할 일이 없다. 늘 그대로인 부분은 지금처럼 SwiftUI 가 그린다.
 
 import AppKit
@@ -72,9 +72,9 @@ class LoopLayerView: NSView {
         CATransaction.commit()
     }
 
-    /// 조각을 놓고 움직임을 단다 (크기·배율이 바뀔 때마다 다시)
+    /// 조각을 놓고 움직임을 단다 (크기, 배율이 바뀔 때마다 다시)
     func build(size: CGSize, scale: CGFloat) {}
-    /// 겉모습(밝은·어두운)에 맞춰 색을 칠한다
+    /// 겉모습(밝은, 어두운)에 맞춰 색을 칠한다
     func applyColors() {}
 
     /// 지금 겉모습으로 풀어 낸 색
@@ -142,7 +142,7 @@ struct EdgeDemoMotion: NSViewRepresentable {
 
 final class EdgeDemoLayerView: LoopLayerView {
     private let panel = CALayer(), glow = CALayer(), pointer = CALayer()
-    /// 포인터의 테두리·그림자가 잘리지 않게 그림 둘레에 남기는 폭
+    /// 포인터의 테두리, 그림자가 잘리지 않게 그림 둘레에 남기는 폭
     private static let pad: CGFloat = 6
 
     override init(frame: NSRect) {

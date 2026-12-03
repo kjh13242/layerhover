@@ -54,13 +54,13 @@ enum AgentStatus {
     }
 
     /// 편집 화면에서 "Agents, 1 agent" 같은 버튼을 찾아 숫자와 단추를 돌려준다. 없으면 0, nil.
-    /// 캔버스·레이어처럼 큰 부분은 건너뛴다.
+    /// 캔버스, 레이어처럼 큰 부분은 건너뛴다.
     static func findAgents(in webArea: AXUIElement) -> (count: Int, button: AXUIElement?) {
         var budget = 900
         func walk(_ e: AXUIElement, _ depth: Int) -> (Int, AXUIElement)? {
             guard depth <= 24, budget > 0 else { return nil }
             budget -= 1
-            let s = e.snap   // 역할·클래스·id·자식을 요청 하나로
+            let s = e.snap   // 역할, 클래스, id, 자식을 요청 하나로
             if s.id == "fullscreen-root" || s.id == "hidden-input-activedescendant" || s.id == "left-panel-container" { return nil }
             if s.role == "AXPopUpButton" {
                 guard let n = agentCount(e.desc) else { return nil }

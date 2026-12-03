@@ -1,18 +1,18 @@
 // 북두칠성 (Big Dipper) — variant A: recognisability first.
 //
 // Drawing
-//   · The seven stars sit at their TRUE sky positions: gnomonic projection of the J2000 coordinates (north up, east
+//  , The seven stars sit at their TRUE sky positions: gnomonic projection of the J2000 coordinates (north up, east
 //     left, the autumn "ladle holding water" view), turned 16° so the figure rises along the diagonal, scaled 1.1×.
 //     The four stars that glint are pixel-fitted to 2× pixel centres so their long rays render as crisp single-pixel
 //     columns; the other three keep their exact places. Shape error vs the sky: 0.13 pt RMS. The bowl keeps its real
 //     trapezoid (wide at the Dubhe–Megrez rim, narrow at the bottom) and the handle its gentle bend at Mizar.
-//   · The bowl is drawn closed: in tests the open cup read as a random zigzag, the closed quadrilateral as the Dipper.
-//   · Every star is one crafted four-ray twinkle (8 cubics, concave sides, needle tips), taller than wide, sized by
+//  , The bowl is drawn closed: in tests the open cup read as a random zigzag, the closed quadrilateral as the Dipper.
+//  , Every star is one crafted four-ray twinkle (8 cubics, concave sides, needle tips), taller than wide, sized by
 //     magnitude: Alioth / Dubhe largest, Megrez visibly the faint one. Alcor rides beside Mizar as the telling detail.
-//   · Links are 0.6 pt hairlines with flat ends that stop a constant 0.34 pt air gap short of each star's outline,
+//  , Links are 0.6 pt hairlines with flat ends that stop a constant 0.34 pt air gap short of each star's outline,
 //     tucking into the notch between two rays, so every link is as long as it can be while the stars float free.
 // Motion (64 frames, 8 s)
-//   · The light travels along the dipper, one star at a time: Alkaid → Alioth (poster) → Phecda → Dubhe, then a
+//  , The light travels along the dipper, one star at a time: Alkaid → Alioth (poster) → Phecda → Dubhe, then a
 //     longer rest. Each glint: the star draws in a touch (anticipation), shoots up into a tall scintillation twinkle
 //     (vertical ray first, side rays a beat later), holds, and settles slowly; its links give way and return; the
 //     linked neighbours answer with a small late twinkle (follow-through).

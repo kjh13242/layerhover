@@ -1,6 +1,6 @@
 // 메뉴 막대 아이콘 (기획안: menu-bar-icon.spec.md).
 // 그림과 움직임은 모두 Figma에서 만들고(Figma 파일 "Layerhover Menu Bar Icons"), tools/marks-tool.swift 가
-// 아이콘마다 장면을 가로로 이어 붙인 이미지(1배·2배)와 manifest.json 으로 구워 Resources/Marks 에 넣는다.
+// 아이콘마다 장면을 가로로 이어 붙인 이미지(1배, 2배)와 manifest.json 으로 구워 Resources/Marks 에 넣는다.
 // 앱은 그 파일을 읽어 순서대로 보여 주기만 한다. 그림을 계산하는 코드는 대체 그림 하나뿐이다.
 //
 //   MarkLibrary  목록과 장면 읽기 (읽기 실패를 구분해서 알려 준다)
@@ -212,7 +212,7 @@ final class MarkSpriteView: NSView {
     private var frames = 0
     private var fps = 8.0
     private var playing = false
-    /// 칠할 색. 지금 겉모습(밝은·어두운 메뉴 막대)에 맞춰 풀어서 쓴다.
+    /// 칠할 색. 지금 겉모습(밝은, 어두운 메뉴 막대)에 맞춰 풀어서 쓴다.
     var color: NSColor = .labelColor { didSet { applyColor() } }
 
     override init(frame: NSRect) {
@@ -311,7 +311,7 @@ final class MarkPlayer {
         watch(ws, NSWorkspace.sessionDidBecomeActiveNotification, awake: true)
         watch(ws, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, awake: nil)
         watch(.default, .NSProcessInfoPowerStateDidChange, awake: nil)
-        // 화면 잠금·해제 (세션 전환 없이 잠글 때)
+        // 화면 잠금, 해제 (세션 전환 없이 잠글 때)
         let dn = DistributedNotificationCenter.default()
         watch(dn, Notification.Name("com.apple.screenIsLocked"), awake: false)
         watch(dn, Notification.Name("com.apple.screenIsUnlocked"), awake: true)

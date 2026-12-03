@@ -2,7 +2,7 @@
 // 격자: 줄 = 아이콘(아래 SPEC 순서), 칸 = 장면, 한 칸 18×18pt.
 //
 //   swift tools/marks-tool.swift check   marks-src/frames.svg            그림 규칙(3.2절)과 움직임 규칙(3.3절) 검사
-//   swift tools/marks-tool.swift bake    marks-src/frames.svg Resources/Marks   앱에 넣을 이미지(1배·2배)와 manifest.json
+//   swift tools/marks-tool.swift bake    marks-src/frames.svg Resources/Marks   앱에 넣을 이미지(1배, 2배)와 manifest.json
 //   swift tools/marks-tool.swift preview marks-src/frames.svg marks-preview.html 움직임 미리 보기 페이지
 //   swift tools/marks-tool.swift sheet   marks-src/frames.svg out.png [id,...]   장면 8장씩 뽑은 확인표
 //
@@ -12,10 +12,10 @@ import AppKit
 import JavaScriptCore
 
 struct Spec { let id: String; let ko: String; let en: String; var frames: Int; let hasBase: Bool; let maxStep: Double; let fine: Bool }
-// hasBase: 받침(걸상·땅·접시·기단)이 모든 장면에서 고정돼야 하는 아이콘
+// hasBase: 받침(걸상, 땅, 접시, 기단)이 모든 장면에서 고정돼야 하는 아이콘
 // maxStep: 이웃 장면 사이에 허용하는 가장 큰 이동(pt). 낚아채기처럼 빠른 동작이 있는 아이콘은 크게 둔다.
 //          0 이면 재지 않는다 (눈송이나 불빛처럼 나타났다 사라지는 것이 있는 아이콘).
-// fine: 낚싯줄·별자리 선·연기처럼 가는 요소가 그림의 일부인 아이콘 (가는 곳·무게 하한 검사를 하지 않는다)
+// fine: 낚싯줄, 별자리 선, 연기처럼 가는 요소가 그림의 일부인 아이콘 (가는 곳, 무게 하한 검사를 하지 않는다)
 /// Figma 격자에는 남아 있지만 앱에서 뺀 아이콘 (북두칠성은 메뉴 막대에서 잘 안 보여 학으로 바꿨다)
 let RETIRED: Set<String> = ["dipper"]
 var SPEC: [Spec] = [
@@ -225,7 +225,7 @@ case "preview":
         func icon(_ px: Int) -> String {
             "<i class=\"m\" style=\"width:\(px)px;height:\(px)px;-webkit-mask-image:url(data:image/png;base64,\(b64));mask-image:url(data:image/png;base64,\(b64));-webkit-mask-size:\(px * sp.frames)px \(px)px;mask-size:\(px * sp.frames)px \(px)px;animation:p\(sp.frames)x\(px) \(dur)s steps(\(sp.frames)) infinite\"></i>"
         }
-        cards += "<section><h2>\(sp.ko)</h2><p>\(sp.id) · \(sp.frames)장면 · 한 바퀴 \(dur)초</p><div class=\"big\">\(icon(144))</div><div class=\"bar light\"><span>18pt</span>\(icon(18))</div><div class=\"bar dark\"><span>18pt</span>\(icon(18))</div></section>\n"
+        cards += "<section><h2>\(sp.ko)</h2><p>\(sp.id), \(sp.frames)장면, 한 바퀴 \(dur)초</p><div class=\"big\">\(icon(144))</div><div class=\"bar light\"><span>18pt</span>\(icon(18))</div><div class=\"bar dark\"><span>18pt</span>\(icon(18))</div></section>\n"
     }
     var keyframes = ""
     for n in Set(SPEC.map(\.frames)) { for px in [144, 18] { keyframes += "@keyframes p\(n)x\(px){to{-webkit-mask-position:-\(px * n)px 0;mask-position:-\(px * n)px 0}}\n" } }
@@ -242,7 +242,7 @@ case "preview":
     .m{display:block;background:#111;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}.dark .m{background:#fff}
     @media (prefers-reduced-motion:reduce){.m{animation:none!important}}
     \(keyframes)</style></head><body><header><h1>Layerhover 아이콘 움직임 미리 보기</h1>
-    <p>위: 8배 확대 · 아래: 실제 메뉴 막대 크기(18pt), 밝은 막대와 어두운 막대 · 초당 \(FPS)장면</p></header><main>
+    <p>위: 8배 확대, 아래: 실제 메뉴 막대 크기(18pt), 밝은 막대와 어두운 막대, 초당 \(FPS)장면</p></header><main>
     \(cards)</main></body></html>
     """
     try! html.write(toFile: args[3], atomically: true, encoding: .utf8)

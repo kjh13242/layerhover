@@ -1,4 +1,4 @@
-// 향 (Incense) — variant B · elegance first.
+// 향 (Incense) — variant B, elegance first.
 // One calligraphic gesture: a slim boat on the ground, a fine stick rising from its heel, and a ribbon of smoke
 // that leaves the ember as a hairline, broadens as it climbs, sways, curls and dissolves.
 

@@ -3,15 +3,15 @@
 // One continuous bronze silhouette instead of parts on sticks: neck, shoulders, torso and the hanging arm are a
 // single hand-drawn contour, the pensive forearm a tapered form merged into it, and the details are carved as
 // negative space —
-//   · a crown with a central lancet point between two rounded "mountain" shoulders (삼산관), lifted off the
+//  , a crown with a central lancet point between two rounded "mountain" shoulders (삼산관), lifted off the
 //     bowed face by a brow line;
-//   · the pensive window: the forearm rises from the knee, the fingers meet the cheek across a hairline, and a
+//  , the pensive window: the forearm rises from the knee, the fingers meet the cheek across a hairline, and a
 //     lens of air opens between the forearm, the shoulder and the jaw;
-//   · the crossed right shin as one long tapering form (knee 1.35 → ankle 0.95) ending in an upturned foot;
-//   · the robe falling over the round stool in two tiers — an apron with a deep U swag whose corner overhangs a
+//  , the crossed right shin as one long tapering form (knee 1.35 → ankle 0.95) ending in an upturned foot;
+//  , the robe falling over the round stool in two tiers — an apron with a deep U swag whose corner overhangs a
 //     lower tier that spreads to the ground — with the pendant leg (calf, slim ankle) in front, on a lotus pod.
-// Motion — 고쳐 앉기 (re-settling), 6 s: hold the pose · the hand eases off the cheek · the back straightens and
-// the head lifts after it, a touch past upright · a breath, the shoulders settle · the figure leans back in and
+// Motion — 고쳐 앉기 (re-settling), 6 s: hold the pose, the hand eases off the cheek, the back straightens and
+// the head lifts after it, a touch past upright, a breath, the shoulders settle, the figure leans back in and
 // the cheek comes to rest on the fingers last. Stool, drapery, crossed leg and footrest stay on the ground.
 
 // ── pen: contours as anchor nodes with handles, like a vector editor ─────────────────────────────
@@ -194,8 +194,8 @@ var ICON = {
   id: "buddha",
   frames: 48,
   at: function (t) {
-    // hold the pensive pose · ease the hand off · sit up (the head follows the back, a touch past upright)
-    // · breathe in and let the shoulders settle · lean back in; the cheek comes to rest on the fingers last
+    // hold the pensive pose, ease the hand off, sit up (the head follows the back, a touch past upright)
+    //, breathe in and let the shoulders settle, lean back in; the cheek comes to rest on the fingers last
     var ka = seg(t, 0.08, 0.28, smoother) * (1 - seg(t, 0.62, 0.84, smoother));
     var kt = seg(t, 0.12, 0.38, smoother) * (1 - seg(t, 0.62, 0.86, smoother));
     var kh = (seg(t, 0.16, 0.42, smoother) + 0.05 * pulse(t, 0.34, 0.52)) * (1 - seg(t, 0.64, 0.9, smoother));

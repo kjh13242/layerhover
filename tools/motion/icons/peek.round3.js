@@ -7,9 +7,9 @@
 // smoothed corners (60 %) on the free side. Inside, the layer tree is carved as negative space — a frame,
 // an instance inside it, a text inside that — each a step further in, so the glyphs fall in one diagonal
 // and the names end on one right edge.
-// Motion (48 frames): hold · the layers retire one row at a time, top to bottom, and the empty panel
-// slides back behind the edge with ease-in · hidden · the panel's edge peeks out — a ")" answering the
-// bracket's "(" — and waits · slides out with ease-out and a slight overshoot while the three layers follow
+// Motion (48 frames): hold, the layers retire one row at a time, top to bottom, and the empty panel
+// slides back behind the edge with ease-in, hidden, the panel's edge peeks out — a ")" answering the
+// bracket's "(" — and waits, slides out with ease-out and a slight overshoot while the three layers follow
 // one after another down the tree, overshoot a touch more and settle. The bracket never moves.
 // Clean frames: a glyph is whole or absent, a name is clipped flat at the content margin and never shows
 // less than 1 pt, so no frame carries half-cut debris.
@@ -81,7 +81,7 @@ function glyphFrame(x0, y0) {
     'M' + P([x0 + 0.5, y0 + 0.5]) + 'L' + P([x0 + 0.5, y0 + 1.5]) + 'L' + P([x0 + 1.5, y0 + 1.5]) + 'L' + P([x0 + 1.5, y0 + 0.5]) + 'Z';
 }
 // instance: a diamond with crisp (barely blunted) tips; its centre sits on a half pixel at 2× so it
-// renders as a true 1·3·5·3·1 diamond, not a blob
+// renders as a true 1, 3, 5, 3, 1 diamond, not a blob
 function glyphInstance(cx, cy, r) {
   var k = 0.08;
   return 'M' + P([cx - k, cy - r + k]) + 'Q' + P([cx, cy - r]) + ' ' + P([cx + k, cy - r + k]) +

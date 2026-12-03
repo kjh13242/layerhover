@@ -8,8 +8,8 @@
 
 var DB = {
   N: 64,
-  hr: 0.64, k0: 0.5, tau0: 14,          // rest sparkle: horizontal ray = hr · vertical ray; body fullness; tip angle
-  A: 4.0, Bx: 0.47, k1: 0.64, tau1: 8,  // glint: tall ray, horizontal ray = Bx · tall ray, slimmer body, finer tips
+  hr: 0.64, k0: 0.5, tau0: 14,          // rest sparkle: horizontal ray = hr, vertical ray; body fullness; tip angle
+  A: 4.0, Bx: 0.47, k1: 0.64, tau1: 8,  // glint: tall ray, horizontal ray = Bx, tall ray, slimmer body, finer tips
   rise: 4, fall: 7, dip: 3, pre: 2, gather: 0.12,   // glint timing (frames) and anticipation depth
   w0: 0.28, w1: 0.62                    // link width at a star outline / in open sky
 };

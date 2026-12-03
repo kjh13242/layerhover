@@ -4,9 +4,9 @@
 //
 //   motion-lab render  <icon.js> <outdir>          수치 + <id>-keys.png, <id>-bars.png, <id>-strip.png
 //   motion-lab compare <out.png> <icon.js> ...      후보를 나란히: 주요 장면 8장 + 실제 메뉴 막대 크기
-//   motion-lab sheet   <out.png> <icon.js> ...      세트 비교: 장면 00 확대 + 메뉴 막대에 나란히 (밝은·어두운)
+//   motion-lab sheet   <out.png> <icon.js> ...      세트 비교: 장면 00 확대 + 메뉴 막대에 나란히 (밝은, 어두운)
 //   motion-lab svg     <icon.js> <frame>            한 장면의 SVG 원문
-//   motion-lab bake    <outdir> <icon.js> ...       Figma를 거치지 않는 아이콘(날씨)을 앱용 장면 이미지(1배·2배)로 굽고
+//   motion-lab bake    <outdir> <icon.js> ...       Figma를 거치지 않는 아이콘(날씨)을 앱용 장면 이미지(1배, 2배)로 굽고
 //                                                   <outdir>/manifest.json 에 더한다 (같은 id는 바꾼다)
 // 빌드: swiftc -O -swift-version 5 tools/motion-lab.swift -o tools/bin/motion-lab
 import AppKit
@@ -23,7 +23,7 @@ motion-lab — 메뉴 막대 아이콘 움직임 실험실
   compare <out.png> <icon.js> ...   후보 비교 (주요 장면 8장 + 실제 크기)
   sheet   <out.png> <icon.js> ...   세트 비교 (장면 00 확대 + 메뉴 막대에 나란히)
   svg     <icon.js> <frame>         한 장면의 SVG 원문
-  bake    <outdir> <icon.js> ...    앱용 장면 이미지(1배·2배)를 굽고 manifest.json 에 더한다
+  bake    <outdir> <icon.js> ...    앱용 장면 이미지(1배, 2배)를 굽고 manifest.json 에 더한다
 """
 
 // MARK: - 스크립트 실행
@@ -286,17 +286,17 @@ func measure(_ icon: Icon) -> Metrics {
 
 func report(_ icon: Icon, _ M: Metrics) {
     let b = M.bbox0
-    print("\(icon.id) · \(icon.frames)장면 · \(String(format: "%.1f", Double(icon.frames) / 8))초 한 바퀴 (초당 8장면)")
-    print(String(format: "  장면 00 크기 %.1f × %.1fpt (x %.1f–%.1f, y %.1f–%.1f) · 무게 %.1f%% (모든 장면 %.1f–%.1f%%)",
+    print("\(icon.id), \(icon.frames)장면, \(String(format: "%.1f", Double(icon.frames) / 8))초 한 바퀴 (초당 8장면)")
+    print(String(format: "  장면 00 크기 %.1f × %.1fpt (x %.1f–%.1f, y %.1f–%.1f), 무게 %.1f%% (모든 장면 %.1f–%.1f%%)",
                  b.maxX - b.minX, b.maxY - b.minY, b.minX, b.maxX, b.minY, b.maxY, M.cover[0], M.cover.min()!, M.cover.max()!))
     let outFrames = M.outside.enumerated().filter { $0.element > S * 2 }.map(\.offset)
     print("  격자(1–17pt) 밖: " + (outFrames.isEmpty ? "없음" : "장면 \(outFrames.prefix(12).map(String.init).joined(separator: ", "))\(outFrames.count > 12 ? " …" : "") (최대 \(M.outside.max()!)px)"))
     let thinWorst = M.thin.enumerated().max { $0.element < $1.element }!
-    print(String(format: "  0.9pt보다 가는 부분: 최대 %.1f%% (장면 %d)  ← 3%%를 넘으면 가는 조각이 있다 (실선·연기처럼 의도한 것이 아니면 고친다)", thinWorst.element, thinWorst.offset))
-    print(String(format: "  움직임: 가장 크게 달라진 거리 %.2fpt · 이웃 장면 최대 %.2fpt (장면 %d→%d) · 이음(마지막→처음) %.2fpt · 넓이 변화 최대 %.1f%%",
+    print(String(format: "  0.9pt보다 가는 부분: 최대 %.1f%% (장면 %d)  ← 3%%를 넘으면 가는 조각이 있다 (실선, 연기처럼 의도한 것이 아니면 고친다)", thinWorst.element, thinWorst.offset))
+    print(String(format: "  움직임: 가장 크게 달라진 거리 %.2fpt, 이웃 장면 최대 %.2fpt (장면 %d→%d), 이음(마지막→처음) %.2fpt, 넓이 변화 최대 %.1f%%",
                  M.travel, M.stepMax, M.stepAt, M.stepAt + 1, M.seam, M.areaJump))
     let baseFrames = M.baseMoved.enumerated().filter { $0.element > S * 4 }.map(\.offset)
-    print("  바닥선 띠(y 15.5–16): " + (baseFrames.isEmpty ? "고정" : "장면 \(baseFrames.prefix(10).map(String.init).joined(separator: ", ")) 에서 달라짐 (땅·받침이 있으면 고정돼야 한다)"))
+    print("  바닥선 띠(y 15.5–16): " + (baseFrames.isEmpty ? "고정" : "장면 \(baseFrames.prefix(10).map(String.init).joined(separator: ", ")) 에서 달라짐 (땅, 받침이 있으면 고정돼야 한다)"))
     var hints: [String] = []
     if M.travel < 1.5 { hints.append("움직임이 1.5pt보다 작다: 실제 크기에서 거의 안 보인다") }
     if M.seam > max(M.stepMax, 0.6) * 1.2 { hints.append("마지막 장면에서 처음으로 넘어갈 때 튄다") }
@@ -308,7 +308,7 @@ func report(_ icon: Icon, _ M: Metrics) {
 
 // MARK: - 확인 그림
 
-/// 주요 장면 8장. 고르게 나누면 한 바퀴에 2·4·8번 반복하는 움직임이 모두 같은 장면으로 찍히므로 간격을 조금씩 어긋나게 고른다.
+/// 주요 장면 8장. 고르게 나누면 한 바퀴에 2, 4, 8번 반복하는 움직임이 모두 같은 장면으로 찍히므로 간격을 조금씩 어긋나게 고른다.
 func keyIndices(_ n: Int) -> [Int] { (0..<8).map { $0 * n * 9 / 64 } }
 
 func renderKeys(_ icon: Icon, _ path: String) {
@@ -329,11 +329,11 @@ func renderKeys(_ icon: Icon, _ path: String) {
 func renderBars(_ icon: Icon, _ path: String) {
     let W = 760
     let c = Canvas(W, 470, bg: paper)
-    c.text("\(icon.id) — 실제 메뉴 막대 크기 (Retina 2배: 18pt = 36px). 장면 0과 한 바퀴의 약 ¼ · ½ · ¾", 14, 10, size: 13, weight: .semibold)
+    c.text("\(icon.id) — 실제 메뉴 막대 크기 (Retina 2배: 18pt = 36px). 장면 0과 한 바퀴의 약 ¼, ½, ¾", 14, 10, size: 13, weight: .semibold)
     let quarters = [0, icon.frames * 28 / 100, icon.frames * 53 / 100, icon.frames * 78 / 100].map { rasterize(icon.svgs[$0], px: 36).image }
     bar(c, 14, 40, CGFloat(W - 28), dark: false, images: quarters)
     bar(c, 14, 100, CGFloat(W - 28), dark: true, images: quarters)
-    c.text("장면 00 픽셀 확대 — 왼쪽: 1배 화면(18px)을 8배로 · 오른쪽: 2배 화면(36px)을 4배로", 14, 170, size: 13, weight: .semibold)
+    c.text("장면 00 픽셀 확대 — 왼쪽: 1배 화면(18px)을 8배로, 오른쪽: 2배 화면(36px)을 4배로", 14, 170, size: 13, weight: .semibold)
     let one = rasterize(icon.svgs[0], px: 18).image, two = rasterize(icon.svgs[0], px: 36).image
     var x: CGFloat = 14
     for dark in [false, true] {
@@ -344,7 +344,7 @@ func renderBars(_ icon: Icon, _ path: String) {
         c.icon(two, x + 8, 208, 144, dark ? .white : inkColor, nearest: true)
         x += 190
     }
-    c.text("메뉴 막대에서 장면 00 (실제 크기, 밝은·어두운)", 14, 380, size: 13, weight: .semibold)
+    c.text("메뉴 막대에서 장면 00 (실제 크기, 밝은, 어두운)", 14, 380, size: 13, weight: .semibold)
     let still = [rasterize(icon.svgs[0], px: 36).image]
     bar(c, 14, 404, 300, dark: false, images: still)
     bar(c, 330, 404, 300, dark: true, images: still)
@@ -430,7 +430,7 @@ case "render":
     renderKeys(icon, "\(out)/\(icon.id)-keys.png")
     renderBars(icon, "\(out)/\(icon.id)-bars.png")
     renderStrip(icon, "\(out)/\(icon.id)-strip.png")
-    print("  그림: \(out)/\(icon.id)-keys.png · \(icon.id)-bars.png · \(icon.id)-strip.png")
+    print("  그림: \(out)/\(icon.id)-keys.png, \(icon.id)-bars.png, \(icon.id)-strip.png")
 case "compare":
     let icons = args[3...].map(loadIcon)
     for i in icons { report(i, measure(i)) }

@@ -4,7 +4,7 @@
 // 받아 둔 위치와 날씨도 지운다 (macOS 권한 자체는 앱이 끌 수 없어서, 시스템 설정에서 끌 수 있다고 안내한다).
 // 날씨는 Open-Meteo(열쇠 없이 쓰는 공개 날씨 API)에서 30분마다 받는다. 회사망 등에서 Open-Meteo가 막혀 있으면
 // wttr.in 에서 받는다 (마지막으로 된 쪽을 먼저 쓴다). 보내는 것은 소수 둘째 자리(약 1km)로
-// 줄인 위도·경도뿐이다. 위치와 날씨는 메모리에만 두고 파일로 남기지 않는다.
+// 줄인 위도, 경도뿐이다. 위치와 날씨는 메모리에만 두고 파일로 남기지 않는다.
 
 import AppKit
 import CoreLocation
@@ -16,7 +16,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case off            // 날씨 아이콘을 쓰지 않음
         case asking         // 위치 권한을 묻는 중
         case denied         // 위치 권한이 꺼져 있음
-        case loading        // 위치·날씨를 받는 중 (아직 값 없음)
+        case loading        // 위치, 날씨를 받는 중 (아직 값 없음)
         case ready          // 값이 있음
         case failed         // 받지 못함 (값 없음)
     }
@@ -161,7 +161,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         guard let cur = (j["current_condition"] as? [[String: Any]])?.first,
               let temp = Double((cur[fahrenheit ? "temp_F" : "temp_C"] as? String) ?? ""),
               let code = Int((cur["weatherCode"] as? String) ?? "") else { return nil }
-        // 해가 떠 있는지: 오늘의 해 뜨는·지는 시각(그 지역 시각, 예: "07:15 AM")과 이 Mac의 지금 시각을 견준다
+        // 해가 떠 있는지: 오늘의 해 뜨는, 지는 시각(그 지역 시각, 예: "07:15 AM")과 이 Mac의 지금 시각을 견준다
         // (지금 위치의 날씨이므로 Mac의 시간대가 곧 그 지역 시간대다)
         var day = true
         if let astro = ((j["weather"] as? [[String: Any]])?.first?["astronomy"] as? [[String: Any]])?.first,
@@ -240,7 +240,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case .ready:
             let t = temperature.map { "\($0)°" } ?? ""
             let time = updatedAt.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? ""
-            return "\(t) \(conditionName) · " + L("\(time)에 받음", "updated \(time)")
+            return "\(t) \(conditionName), " + L("\(time)에 받음", "updated \(time)")
         }
     }
 }

@@ -8,7 +8,7 @@
 //   - 장면이 넘어갈 때마다 마스크를 새로 계산해서, 아이콘 판이 화면에 있는 동안 GPU 프로세스가 내내 바쁘다.
 //   모양 = (ink 합) − (cut 합) + front, 그 위에 fade 를 미리 계산해 두면 그릴 때 마스크가 필요 없다.
 // 덤으로 직선이 이어진 구간은 0.01pt 안에서 점을 줄인다 (18pt 칸에서 0.01pt 는 어느 크기로 키워도 보이지 않는다).
-// macOS 14 이상의 CoreGraphics 경로 연산(union·subtracting)을 쓴다.
+// macOS 14 이상의 CoreGraphics 경로 연산(union, subtracting)을 쓴다.
 import Foundation
 import CoreGraphics
 
@@ -30,7 +30,7 @@ struct Fail: Error { let why: String }
 // ── SVG 도형 → CGPath ─────────────────────────────────────────────────────────────
 func num(_ a: [String: String], _ k: String, _ d: CGFloat = 0) -> CGFloat { a[k].flatMap { Double($0) }.map { CGFloat($0) } ?? d }
 
-/// M L H V C S Q T Z (절대·상대). 호(A)는 lib.js 가 쓰지 않는다.
+/// M L H V C S Q T Z (절대, 상대). 호(A)는 lib.js 가 쓰지 않는다.
 func pathData(_ d: String) throws -> CGMutablePath {
     var toks: [String] = [], cur = ""
     func end() { if !cur.isEmpty { toks.append(cur); cur = "" } }

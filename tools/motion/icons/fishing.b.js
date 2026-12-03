@@ -1,4 +1,4 @@
-// Layerhover — 앉아서 낚시 (Fishing) · variant B: elegance first.
+// Layerhover — 앉아서 낚시 (Fishing), variant B: elegance first.
 // 강태공: an angler in a conical straw hat (삿갓) sits hunched on a river boulder; one long tapered cane rod
 // bows out over the water to a slim two-tone float. Two nibbles, then the strike: he rocks back, the rod
 // bows hard, a fish flies out with a splash, swings and flaps, twists free and dives back, and he casts again.
@@ -115,8 +115,8 @@ function rodPts(grip, dg, drop) {
 function rodW(s) { return 0.6 + 0.5 * Math.pow(1 - s, 2.0); }
 
 // ── timeline (frame numbers, 64 per loop) ────────────────────────────────────────────────────────
-// 0–7 idle · 8–13 nibble 1 · 14–21 idle · 22–26 nibble 2 · 27–28 the bite · 29–31 STRIKE · 31–41 the fish
-// swings and flaps · 41–44 it twists free and dives back · 45–52 recast · 52–57 settle · idle
+// 0–7 idle, 8–13 nibble 1, 14–21 idle, 22–26 nibble 2, 27–28 the bite, 29–31 STRIKE, 31–41 the fish
+// swings and flaps, 41–44 it twists free and dives back, 45–52 recast, 52–57 settle, idle
 var SINK = [[0, 0], [8, 0], [9, 0.52, easeOut], [10, 0.1], [11, 0.44, easeOut], [12, 0.06], [13, 0],
   [22, 0], [23, 0.54, easeOut], [24, 0.12], [25, 0.5, easeOut], [26, 0.08], [27, 0.66, easeIn], [28, 1.0]];
 var LEAN = [[0, 0], [26.5, 0], [28, 1.8], [29, -3.5, easeIn], [30, -8.0, easeOut], [31, -9.2], [32, -8.4], [34, -8.8],

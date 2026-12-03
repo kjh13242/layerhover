@@ -100,7 +100,7 @@ enum PanelCover {
             return p
         }()
         panel = p
-        // 창 위치·크기를 먼저 정하고, 사진은 층(layer)에 바로 넣는다. 이미지 뷰를 쓰면 처음 한 장면이
+        // 창 위치, 크기를 먼저 정하고, 사진은 층(layer)에 바로 넣는다. 이미지 뷰를 쓰면 처음 한 장면이
         // 몇 px 어긋나게 그려졌다.
         p.setFrame(cocoaRect(fromAX: rect), display: false)
         let view = NSView(frame: NSRect(origin: .zero, size: rect.size))

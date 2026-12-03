@@ -67,7 +67,7 @@ func runSelfTests() -> Bool {
         check("wttr 코드 \(code)\(day ? "" : " 밤") → \(want)", WeatherService.wwoMarkID(code: code, isDay: day) == want)
     }
     check("초당 8장면", lib.fps == 8)
-    check("패널 한 줄: 쉬는 중·오래 집중·시간 표기", {
+    check("패널 한 줄: 쉬는 중, 오래 집중, 시간 표기", {
         let rest = Cheer.line(trusted: true, awake: false, figmaRunning: true, logging: true, active: 0, streak: 0, hour: 10)
         let long = Cheer.line(trusted: true, awake: true, figmaRunning: true, logging: true, active: 9000, streak: 5600, hour: 15)
         return rest != long && long.contains(Cheer.duration(5600)) && Cheer.duration(3900) == L("1시간 5분", "1 hr 5 min")
@@ -83,12 +83,12 @@ func runSelfTests() -> Bool {
     }())
     check("업데이트: 버전 뒤 조사", Updater.ro("1.9.0") == "으로" && Updater.ro("1.9.1") == "로" && Updater.ro("1.9.2") == "로"
           && Updater.ro("1.9.3") == "으로" && Updater.iGa("1.9.0") == "이" && Updater.iGa("1.9.2") == "가" && Updater.iGa("1.9.7") == "이")
-    check("이름이 한국어·영어 모두 있다 (NFR-008)", lib.marks.allSatisfy { !$0.ko.isEmpty && !$0.en.isEmpty })
+    check("이름이 한국어, 영어 모두 있다 (NFR-008)", lib.marks.allSatisfy { !$0.ko.isEmpty && !$0.en.isEmpty })
     var bytes = 0
     for m in lib.marks {
         if case .complete(let frames) = lib.asset(m.id) {
             check("\(m.id): 장면 \(m.frames)장", frames.count == m.frames)
-            check("\(m.id): 18pt 템플릿, 1배·2배 (NFR-004)", frames.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) && $0.representations.count == 2 })
+            check("\(m.id): 18pt 템플릿, 1배, 2배 (NFR-004)", frames.allSatisfy { $0.isTemplate && $0.size == NSSize(width: 18, height: 18) && $0.representations.count == 2 })
             bytes = max(bytes, frames.count * (18 * 18 + 36 * 36) * 4)
         } else { check("\(m.id): 모든 장면을 읽는다", false) }
     }
@@ -134,7 +134,7 @@ func runSelfTests() -> Bool {
         check("대체 그림이 있다", MarkLibrary.fallbackImage.isTemplate && broken.still("buddha") === MarkLibrary.fallbackImage)
     } else { check("장면 폴더를 찾는다", false) }
 
-    print("\n움직이는 그림 (Core Animation 으로 옮긴 환영 창·속도 미리보기)")
+    print("\n움직이는 그림 (Core Animation 으로 옮긴 환영 창, 속도 미리보기)")
     let mid = EdgeDemo.pose(0.5), begin = EdgeDemo.pose(0)
     check("환영 그림: 한가운데에서는 패널이 다 나오고 포인터가 왼쪽 끝에 있다",
           mid.panelX == 8 && mid.pointer == CGPoint(x: 8, y: 84) && abs(mid.glow - 0.9) < 1e-9)
@@ -170,11 +170,11 @@ func runSelfTests() -> Bool {
     check("깨워 달라고 해 두지 않았으면 깨우지 않는다", !W.verdict(x: 100, edges: [0], armed: false, anywhere: true).wake)
     check("끝에 닿은 것(±9pt)은 따로 알린다", W.verdict(x: 6, edges: [0], armed: false, anywhere: false).near
           && !W.verdict(x: 12, edges: [0], armed: false, anywhere: false).near)
-    // 엔진이 빠르기를 고르는 데 쓰는 입력: 누르기·끌기·키만 (움직임·스크롤은 구조를 바꾸지 않는다)
+    // 엔진이 빠르기를 고르는 데 쓰는 입력: 누르기, 끌기, 키만 (움직임, 스크롤은 구조를 바꾸지 않는다)
     check("마우스 이동과 스크롤은 구조 입력이 아니다",
           !Engine.structuralInputs.contains(.mouseMoved) && !Engine.structuralInputs.contains(.scrollWheel)
           && Engine.structuralInputs.contains(.leftMouseDown) && Engine.structuralInputs.contains(.keyDown))
-    // 누르기·키 없이 Layerhover가 스스로 패널을 접은 뒤: 접힌 것을 바로 알아채야 페이지 버튼이 제때 돌아온다
+    // 누르기, 키 없이 Layerhover가 스스로 패널을 접은 뒤: 접힌 것을 바로 알아채야 페이지 버튼이 제때 돌아온다
     let folding = Pane(element: AXUIElementCreateSystemWide(), frame: .zero, now: 0)
     folding.defaultDone = true; folding.mode = .expanded
     check("가만히 있는 화면은 진행 중이 아니다", !folding.inTransition(100) && !folding.needsQuickTick(100))

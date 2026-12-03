@@ -166,11 +166,11 @@ var BOBS = [[7, 0.7], [9, 1.0], [11, 0.55], [20, 0.85], [22, 1.0], [24, 0.8]];
 function nib(F) { var v = 0; for (var i = 0; i < BOBS.length; i++) v += BOBS[i][1] * Math.max(0, 1 - Math.abs(F - BOBS[i][0])); return v; }
 
 // ── story beats (frames at 8 fps, 64 frames = 8 s) ──
-// 0–6 idle · 7/9/11 nibble 1 (three one-frame bobs) · 20/22/24 nibble 2 · 25.2–27.6 bite: float pulled under, rod
-// tip loads, angler leans in (anticipation) · 27–28.6 STRIKE: spine bends back, fists pull up, rod arcs over
-// · 28.9 fish breaks out with a splash · 29–40.5 fish swings and flaps, rod bounces · 40.5 it slips off (catch and
-// release), 42.4 splash, rod springs up · 41–44 empty float swings · 44–48.6 recast: rod forward, float lowered
-// · 48.6 float lands with a ripple and settles · 49.4–64 idle
+// 0–6 idle, 7/9/11 nibble 1 (three one-frame bobs), 20/22/24 nibble 2, 25.2–27.6 bite: float pulled under, rod
+// tip loads, angler leans in (anticipation), 27–28.6 STRIKE: spine bends back, fists pull up, rod arcs over
+//, 28.9 fish breaks out with a splash, 29–40.5 fish swings and flaps, rod bounces, 40.5 it slips off (catch and
+// release), 42.4 splash, rod springs up, 41–44 empty float swings, 44–48.6 recast: rod forward, float lowered
+//, 48.6 float lands with a ripple and settles, 49.4–64 idle
 var F_OFF = 40.5, F_BACK = 44.0, F_LAND = 48.6;
 
 // the body and the rod

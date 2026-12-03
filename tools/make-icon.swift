@@ -1,6 +1,6 @@
 // 앱 아이콘(.iconset)을 그려서 만든다. 사용법: swift make-icon.swift <출력 폴더.iconset> [미리보기.png]
 // Layerhover 아이콘: 피그마 화면 한 장. 어두운 캔버스 위 선택된 프레임 옆으로 레이어 패널이 나와 있고,
-// 포인터가 레이어 한 줄에 올라가 있다(호버). 피그마 로고·로고 색은 쓰지 않고 화면 언어만 빌린다.
+// 포인터가 레이어 한 줄에 올라가 있다(호버). 피그마 로고, 로고 색은 쓰지 않고 화면 언어만 빌린다.
 // 1024 기준 좌표로 그린 뒤 크기에 맞게 줄인다 (macOS 아이콘 격자: 본체 824, 여백 100).
 import AppKit
 
@@ -9,7 +9,7 @@ func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> NSColor {
             blue: CGFloat(hex & 0xff) / 255, alpha: a)
 }
 func rr(_ r: NSRect, _ radius: CGFloat) -> NSBezierPath { NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius) }
-// NSShadow의 번짐·거리는 좌표 변환을 따르지 않고 실제 픽셀로 적용된다. 그래서 그리는 크기에 맞춰 줄인다.
+// NSShadow의 번짐, 거리는 좌표 변환을 따르지 않고 실제 픽셀로 적용된다. 그래서 그리는 크기에 맞춰 줄인다.
 var shadowScale: CGFloat = 1
 func shadow(_ blur: CGFloat, _ dy: CGFloat, _ a: CGFloat, _ draw: () -> Void) {
     NSGraphicsContext.saveGraphicsState()
@@ -26,7 +26,7 @@ func body(small: Bool) -> NSBezierPath {
     let p = rr(NSRect(x: 100, y: 100, width: 824, height: 824), 185)
     shadow(28, 12, 0.4) { rgb(0x111111).setFill(); p.fill() }
     NSGradient(colors: [canvasTop, canvasBottom])!.draw(in: p, angle: -90)
-    // 어두운 Dock·Finder 바탕에서도 외곽이 보이도록 아주 옅은 테두리
+    // 어두운 Dock, Finder 바탕에서도 외곽이 보이도록 아주 옅은 테두리
     let rim = rr(NSRect(x: 102, y: 102, width: 820, height: 820), 183); rim.lineWidth = 4
     rgb(0xFFFFFF, 0.10).setStroke(); rim.stroke()
     if !small {

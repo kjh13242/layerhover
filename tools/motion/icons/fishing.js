@@ -202,10 +202,10 @@ function rodPts(grip, dg, drop, every) {
 function rodW(s) { return 0.66 + 0.56 * Math.pow(1 - s, 1.4); }
 
 // ── timeline (frame numbers, 64 per loop) ────────────────────────────────────────────────────────
-// 0–6 idle · 7/9/11 nibble 1 (three one-frame bobs; the tip answers a frame later) · 12–21 idle · 22/24 nibble 2
-// · 25.5–28 the bite: the float is dragged under, he leans in · 28–31 STRIKE: he throws his weight back and looks up,
-// the rod whips into a deep bow, the fish breaks the surface (30) and is clear (31) · 31–41 it swings and flaps
-// · 41–44 it twists free and dives back · 45–52 recast · 52–57 the float settles · idle
+// 0–6 idle, 7/9/11 nibble 1 (three one-frame bobs; the tip answers a frame later), 12–21 idle, 22/24 nibble 2
+//, 25.5–28 the bite: the float is dragged under, he leans in, 28–31 STRIKE: he throws his weight back and looks up,
+// the rod whips into a deep bow, the fish breaks the surface (30) and is clear (31), 31–41 it swings and flaps
+//, 41–44 it twists free and dives back, 45–52 recast, 52–57 the float settles, idle
 var BOBS = [[7, 0.7], [9, 1.0], [11, 0.55], [22, 0.85], [24, 1.0]];
 function bobAt(fr, lag) { var v = 0; for (var i = 0; i < BOBS.length; i++) v += BOBS[i][1] * Math.max(0, 1 - Math.abs(fr - BOBS[i][0] - (lag || 0))); return v; }
 var BITE = [[0, 0], [25.5, 0], [27, 0.66, easeIn], [28, 1.0]];

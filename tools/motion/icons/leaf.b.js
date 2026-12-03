@@ -1,4 +1,4 @@
-// 나뭇잎 (Leaf) — variant B · "elegance first"
+// 나뭇잎 (Leaf) — variant B, "elegance first"
 // "나뭇잎은 가지에 하나 펴있는걸로 이것도 바람 부는거에 따라 흔들흔들하게." — one leaf spread open on a twig,
 // swaying in the wind.
 // The whole icon is one calligraphic gesture: a pruned twig enters at the top left, dips at the node under the

@@ -7,8 +7,8 @@
 // smoothed corners (60 %) on the free side. Inside, the layer tree is carved as negative space — a frame,
 // an instance inside it, a text inside that — each a step further in, so the glyphs fall in one diagonal
 // and the names end on one right edge.
-// Motion (48 frames): hold 2 s · slides back behind the edge with ease-in, the layers draining away just
-// ahead of it · hidden · the panel's edge peeks out — a ")" answering the bracket's "(" — and waits ·
+// Motion (48 frames): hold 2 s, slides back behind the edge with ease-in, the layers draining away just
+// ahead of it, hidden, the panel's edge peeks out — a ")" answering the bracket's "(" — and waits , 
 // slides out with ease-out and a slight overshoot while the three layers follow one after another down
 // the tree, overshoot a touch more and settle. The bracket never moves.
 
@@ -102,7 +102,7 @@ var X0 = CLIP + 1.0;                                   // content margin
 var NAME_END = 13.5;                                   // every layer name ends on this edge
 var ROWS = [                                           // the tree: frame ▸ instance ▸ text, one step in each
   { y: 6.0, ind: 0.0, glyph: function (x, y) { return glyphFrame(x + 1.0, y, 2.0, 0.6); } },
-  // the diamond's centre sits on a half pixel at 2× so it renders as a true 1·3·5·3·1 diamond, not a blob
+  // the diamond's centre sits on a half pixel at 2× so it renders as a true 1, 3, 5, 3, 1 diamond, not a blob
   { y: 9.0, ind: 1.0, glyph: function (x, y) { return glyphInstance(x + 1.25, y + 0.25, 1.25); } },
   { y: 12.0, ind: 2.0, glyph: function (x, y) { return glyphText(x + 1.0, y, 2.0, 2.0, 0.7); } }
 ];

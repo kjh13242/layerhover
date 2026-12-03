@@ -1,4 +1,4 @@
-// 날씨 아이콘 8종 만들기: 공통 그림(구름·해)을 각 아이콘 파일에 넣어 tools/motion/icons/wx-*.js 로 쓴다.
+// 날씨 아이콘 8종 만들기: 공통 그림(구름, 해)을 각 아이콘 파일에 넣어 tools/motion/icons/wx-*.js 로 쓴다.
 // (아이콘 파일끼리는 코드를 나눠 쓸 수 없어서, 공통 부분을 파일마다 복사해 넣는다.)
 //   node tools/motion/weather/gen.mjs
 import { writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ var WX = (function () {
     }
     return s;
   }
-  // 위로 올린 구름 (비·눈·번개·안개 위에 얹는다)
+  // 위로 올린 구름 (비, 눈, 번개, 안개 위에 얹는다)
   var HIGH = chain(scaleAt(9, 11, 0.86), move(0, -3.6));
   return { cloud: cloud, inkAll: inkAll, frontAll: frontAll, sun: sun, HIGH: HIGH };
 })();

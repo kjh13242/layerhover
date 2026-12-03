@@ -21,7 +21,7 @@ struct UpdateFailure: Error { let why: String; init(_ w: String) { why = w } }
 final class Updater {
     static let shared = Updater()
 
-    /// LAYERHOVER_UPDATE_URL·LAYERHOVER_UPDATE_WEB 은 시험용 (로컬 서버로 업데이트 과정을 끝까지 돌려 볼 때).
+    /// LAYERHOVER_UPDATE_URL, LAYERHOVER_UPDATE_WEB 은 시험용 (로컬 서버로 업데이트 과정을 끝까지 돌려 볼 때).
     /// API 주소만 바꾸면 웹 주소로 넘어가지 않는다 (시험이 GitHub에 닿지 않게).
     private static let env = ProcessInfo.processInfo.environment
     static let latestURL = URL(string: env["LAYERHOVER_UPDATE_URL"] ?? "https://api.github.com/repos/kjh13242/layerhover/releases/latest")!
@@ -202,7 +202,7 @@ final class Updater {
         return nil
     }
 
-    /// 패널·설정의 "설치" 단추
+    /// 패널, 설정의 "설치" 단추
     func installNow() {
         if let p = pending { install(p.version, p.url, force: true) }
     }
@@ -302,7 +302,7 @@ final class Updater {
         }
     }
 
-    /// 설정·패널에 보여 줄 한 줄
+    /// 설정, 패널에 보여 줄 한 줄
     var statusLine: String {
         switch state {
         case .idle: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? L("하루 한 번 새 버전을 확인해요", "Checks for a new version once a day")
@@ -314,7 +314,7 @@ final class Updater {
         }
     }
 
-    /// 버전 뒤에 붙는 조사: 끝 숫자를 읽은 소리에 맞춘다 (0 영·3 삼·6 육은 받침 → '으로'·'이', 1 일·7 칠·8 팔은 ㄹ 받침 → '로'·'이')
+    /// 버전 뒤에 붙는 조사: 끝 숫자를 읽은 소리에 맞춘다 (0 영, 3 삼, 6 육은 받침 → '으로', '이', 1 일, 7 칠, 8 팔은 ㄹ 받침 → '로', '이')
     static func ro(_ v: String) -> String { "036".contains(v.last ?? "1") ? "으로" : "로" }
     static func iGa(_ v: String) -> String { "013678".contains(v.last ?? "2") ? "이" : "가" }
 

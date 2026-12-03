@@ -1,4 +1,4 @@
-// 목련 (Magnolia) — variant A · recognisability first.
+// 목련 (Magnolia) — variant A, recognisability first.
 // 백목련 in bloom, held upright like a candle at the tip of a bare, angular twig, with a brush-tipped
 // bud (목필, "wood brush") standing beside it. The bloom is a goblet of three thick spoon-shaped tepals:
 // the front one upright, the two side ones leaning out a little — opened, not a closed tulip cup.

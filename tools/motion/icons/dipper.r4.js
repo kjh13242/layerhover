@@ -8,7 +8,7 @@
 
 var DP = {
   N: 64,
-  hr: 0.56, k0: 0.64, tau0: 19,      // rest twinkle: side ray = hr · tall ray; body fullness; tip half-angle (deg)
+  hr: 0.56, k0: 0.64, tau0: 19,      // rest twinkle: side ray = hr, tall ray; body fullness; tip half-angle (deg)
   k1: 0.62, tau1: 17,               // glint body
   rise: 4, fall: 7, dip: 3, pre: 2, gather: 0.12,   // glint timing (frames) and anticipation depth
   link: 0.7, gap: 0.35               // asterism hairline width; clear space it keeps from every star outline
@@ -16,7 +16,7 @@ var DP = {
 
 // Star centres (pt): the real sky turned 9° and fitted to the live area, on 2× pixel centres. Alkaid, Mizar, Megrez,
 // Phecda and Dubhe are nudged ≤ 0.5 pt from the true figure so every hairline keeps a visible run at rest.
-// a = rest tall ray by magnitude; b = side ray where it has to be held in (default a · hr).
+// a = rest tall ray by magnitude; b = side ray where it has to be held in (default a, hr).
 var DP_STARS = [
   { p: [2.25, 13.75], a: 2.5, b: 1.05 },   // 0 Alkaid  1.9
   { p: [4.25, 10.25], a: 2.35, b: 0.82 },  // 1 Mizar   2.0

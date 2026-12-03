@@ -154,7 +154,7 @@ var PAGODA_B = (function () {
       s += ink(roofPath(st));
     });
     s += ink(finialPath(L[2].yT));
-    // carved pillars (우주 · 탱주) as thin cuts, mirrored: the upper base face shows its corner pillars and a middle
+    // carved pillars (우주, 탱주) as thin cuts, mirrored: the upper base face shows its corner pillars and a middle
     // pillar, body 1 its corner pillars. (Bodies 2 and 3 are under 1 pt tall — cuts there read as holes, so they stay
     // plain.)
     function slot(x0, x1, y0, y1) {

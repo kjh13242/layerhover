@@ -1,13 +1,13 @@
 // 반가사유상 (Pensive Bodhisattva) — v2, redrawn wide (about 13 × 14.5 pt).
 // Front view, slightly 3/4, of the gilt-bronze statue as one silhouette:
-//  · signature: the right forearm rises from the knee to the cheek on a clean diagonal, and the negative-space
+// , signature: the right forearm rises from the knee to the cheek on a clean diagonal, and the negative-space
 //    triangle between forearm, flank and the bowed head is the largest opening in the icon;
-//  · the crossed right shin is a near-horizontal bar across the lap, the D-shaped knee at the far left under the
+// , the crossed right shin is a near-horizontal bar across the lap, the D-shaped knee at the far left under the
 //    elbow, the up-turned foot poking out at the right with the left hand laid over the ankle;
-//  · slender bare torso with sloping shoulders, an oval face bowed onto the fingertips, a three-peaked crown;
-//  · the robe falls over the round stool in three bell-flared tiers, each hem overhanging the one below; one
+// , slender bare torso with sloping shoulders, an oval face bowed onto the fingertips, a three-peaked crown;
+// , the robe falls over the round stool in three bell-flared tiers, each hem overhanging the one below; one
 //    crescent seam under the calf sets the crossed leg in front of it; the left leg hangs to a small lotus seat.
-//  · Kept deliberately quiet: no brow cut and no robe fold — at 2x those read as a blindfold and barrel hoops.
+// , Kept deliberately quiet: no brow cut and no robe fold — at 2x those read as a blindfold and barrel hoops.
 // Motion (고쳐 앉기, 7 s): pensive → a small settling dip → the back straightens, the head lifts after it and the
 // hand eases off the cheek (trailing the face) → one breath → the figure sinks back and the cheek finds the fingers.
 // Robe, stool, crossed leg, pendant leg and lotus never move.

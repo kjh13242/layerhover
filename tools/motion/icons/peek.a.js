@@ -1,4 +1,4 @@
-// 옆에서 나오는 패널 (Side peek) — variant A · recognizability first
+// 옆에서 나오는 패널 (Side peek) — variant A, recognizability first
 //
 // Layerhover's own action: the Figma layers panel slides out from behind the screen's left edge, stays, then
 // slides back behind it. What makes it read instantly, in order:

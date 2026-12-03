@@ -2,12 +2,12 @@
 // "나뭇잎은 가지에 하나 펴있는걸로 이것도 바람 부는거에 따라 흔들흔들하게."
 //
 // What makes it read as "one leaf, spread open, on a branch" at 18 pt:
-//   · the blade — broad, unequal shoulders drawn as analytic half-profiles (a full shoulder rising out of a
+//  , the blade — broad, unequal shoulders drawn as analytic half-profiles (a full shoulder rising out of a
 //     decurrent base, then an acuminate cos^k fall into a drip tip), laid along a bowed spine (a slight droop,
 //     then a flick back), so the midrib is a living S and the tip sits on its axis;
-//   · the venation — a tapering midrib and three alternate arching side veins, carved as cuts that leave the
+//  , the venation — a tapering midrib and three alternate arching side veins, carved as cuts that leave the
 //     midrib through a small flare (the fillet), arch towards the tip and thin to nothing inside the margin;
-//   · the branch — a woody twig rising left → right: oblique pruning cut, a real taper (1.9 → 1.0), a turn at
+//  , the branch — a woody twig rising left → right: oblique pruning cut, a real taper (1.9 → 1.0), a turn at
 //     the node, a concave lift to a separate slender terminal bud; the petiole leaves the node through round
 //     fillets on both sides and curves into the blade.
 //

@@ -6,7 +6,7 @@
 // macOS 13–25: 창 뒤를 흐리게 비추는 재질 위에, 같은 물리 모델로 계산한 '유리 두께의 빛'(GlassLight)을 얹는다.
 //
 // 규칙 (Apple Liquid Glass 원칙):
-//  - 유리 위에 유리를 겹치지 않는다. 유리는 바탕(바탕화면·다른 앱) 바로 위에 뜬다.
+//  - 유리 위에 유리를 겹치지 않는다. 유리는 바탕(바탕화면, 다른 앱) 바로 위에 뜬다.
 //  - 글자와 기호는 늘 유리 위에만 둔다 (맨 바탕 위에 글자를 두지 않는다).
 //  - 색 유리(tint)는 '고른 것' 하나에만 쓴다.
 
@@ -43,8 +43,8 @@ struct LiquidGlass<S: Shape>: ViewModifier {
         if #available(macOS 26.0, *), useSystemGlass {
             // 메뉴 막대 패널(어두운 테마)은 제어 센터처럼 투명한(clear) 유리에 어두운 막(35%)을 한 겹 입힌다:
             // 가장자리가 밝게 맺히고 굴절하며, 뒤가 흐릿하게 비친다. 서리 낀 regular 유리는 뿌옇게 막혀 보인다.
-            // (2026-11-24 화면 기록과 같은 바탕을 깔고 칸마다 잰 값: 밝은 바탕 145·159·176 ↔ 146·163·167,
-            //  파란 바탕 11·37·144 ↔ 14·36·157)
+            // (2026-11-24 화면 기록과 같은 바탕을 깔고 칸마다 잰 값: 밝은 바탕 145, 159, 176 ↔ 146, 163, 167,
+            //  파란 바탕 11, 37, 144 ↔ 14, 36, 157)
             content
                 .background { if clearPanel { shape.fill(Color.black.opacity(0.35)) } }
                 .glassEffect(glass, in: shape)
@@ -113,15 +113,15 @@ extension View {
 
 // MARK: - 유리 두께의 빛 (macOS 13–25)
 
-/// 유리 가장자리의 빛을 한 번 계산해 그림 두 장으로 만든다 (크기·모서리·밝기 테마마다 한 번, 캐시).
+/// 유리 가장자리의 빛을 한 번 계산해 그림 두 장으로 만든다 (크기, 모서리, 밝기 테마마다 한 번, 캐시).
 /// macOS 26 시스템 유리(regular)를 같은 바탕 위에서 찍어 잰 가장자리 단면에 맞춘다 (2026-12 실측, 정적인 그림이라 굴절은 없다):
 ///  1. 모양: SwiftUI가 자르는 것과 같은 윤곽(연속 모서리)에서 잰 거리와 바깥 법선
-///  2. 빛은 위·아래 가장자리에만: 바깥 1pt에 밝은 띠(밝은 테마는 대비도 살짝 줄인다), 그 안쪽 몇 pt에 걸쳐 옅게 사라진다
+///  2. 빛은 위, 아래 가장자리에만: 바깥 1pt에 밝은 띠(밝은 테마는 대비도 살짝 줄인다), 그 안쪽 몇 pt에 걸쳐 옅게 사라진다
 ///  3. 법선이 가로인 곳(옆, 끝 둥근 부분의 옆)은 빛 없이 테두리 밖 0.5pt에 옅은 회색 실선만 (작은 모양일수록 옅게)
-///  4. 무지갯빛(분산)·빛 쪽/그림자 쪽 구분은 없다 (시스템 유리에 보이지 않는다)
+///  4. 무지갯빛(분산), 빛 쪽/그림자 쪽 구분은 없다 (시스템 유리에 보이지 않는다)
 enum GlassLight {
     private struct Key: Hashable { let w: Int, h: Int, r: Int, bezel: Int, dark: Bool, continuous: Bool }
-    /// shade: 보통 겹치기 (검은 막 — 테두리 밖 어두운 선, 빛 띠의 대비 줄임) · light: 더하기(plusLighter)로 얹는 빛
+    /// shade: 보통 겹치기 (검은 막 — 테두리 밖 어두운 선, 빛 띠의 대비 줄임), light: 더하기(plusLighter)로 얹는 빛
     struct Layers { let shade: CGImage; let light: CGImage }
     private static var cache: [Key: Layers] = [:]
     static let scale = 2
@@ -130,7 +130,7 @@ enum GlassLight {
     /// 가장자리 띠 폭 (실측: 128pt 이상 16pt, 64pt 13–14pt)
     static func bezel(width: CGFloat, height: CGFloat) -> CGFloat { min(16, max(8, 10 + min(width, height) * 0.05)) }
 
-    /// 실측 값 (regular 유리, 바탕 = 안쪽 유리 기준): 바깥 1pt 빛 띠 [−1, −0.5]·[−0.5, 0] 의 더하는 밝기(0–255)와 검은 막,
+    /// 실측 값 (regular 유리, 바탕 = 안쪽 유리 기준): 바깥 1pt 빛 띠 [−1, −0.5], [−0.5, 0] 의 더하는 밝기(0–255)와 검은 막,
     /// 그 안쪽으로 사라지는 옅은 빛, 테두리 밖 [0, lineOut] 의 어두운 선 (옆 = 법선이 가로, 위 = 법선이 세로).
     /// 옆 선은 작은 모양일수록 옅다: 짧은 변 sideSmall pt 이하에서 sideLine.0, sideBig pt 이상에서 sideLine.1
     /// 빛 띠의 세기는 |법선 y|^liftPow (밝은 테마 2: 법선이 수평에서 45° 기울면 0.5, 30°면 0.25 — 끝 둥근 부분을 따라 감싸 돈다.
@@ -140,7 +140,7 @@ enum GlassLight {
     private static let darkTone = Tone(lit: (33, 46), dim: 0, tail: 10, sideLine: (0.38, 0.52), topLine: 0, liftPow: 2.5)
     private static let sideSmall = 64.0, sideBig = 128.0, lineOut = 0.5
 
-    /// 빛 띠의 대비 줄임(dim)은 빛 띠와 같은 세기로, 그 안쪽으로 사라지는 옅은 빛(tail)은 위·아래에만: |법선 y|^4 (대각에는 거의 없다).
+    /// 빛 띠의 대비 줄임(dim)은 빛 띠와 같은 세기로, 그 안쪽으로 사라지는 옅은 빛(tail)은 위, 아래에만: |법선 y|^4 (대각에는 거의 없다).
     /// 바깥 선은 옆에서 위로 갈수록 1 − |법선 y|^3 만큼 옅어진다
     private static let tailPow = 4.0, linePow = 3.0
 
@@ -225,7 +225,7 @@ enum GlassLight {
         var shade = [UInt8](repeating: 0, count: W * H * 4), light = [UInt8](repeating: 0, count: W * H * 4)
         for y in 0..<H {
             let py = (Double(y) + 0.5) / s - pd
-            let ey = min(py, bh - py)                           // 위·아래 상자 변까지 거리
+            let ey = min(py, bh - py)                           // 위, 아래 상자 변까지 거리
             for x in 0..<W {
                 let px = (Double(x) + 0.5) / s - pd
                 let ex = min(px, bw - px)
@@ -254,7 +254,7 @@ enum GlassLight {
                 let side = (px - qx) * segN[bi].0 + (py - qy) * segN[bi].1
                 let d = side >= 0 ? best.squareRoot() : -best.squareRoot()
                 if d > lineOut + hp || d < -reach { continue }
-                // 빛은 위·아래 가장자리에만 (법선이 세로일수록), 옆(법선이 가로)에는 바깥 어두운 선만
+                // 빛은 위, 아래 가장자리에만 (법선이 세로일수록), 옆(법선이 가로)에는 바깥 어두운 선만
                 let v = abs(ny), vp = pow(v, tone.liftPow), vt = pow(v, tailPow)
                 let line = tone.topLine + (sideLine - tone.topLine) * (1 - pow(v, linePow))
                 let alpha = vp * tone.dim * cov(d, -1, 0) + line * cov(d, 0, lineOut)
@@ -279,7 +279,7 @@ enum GlassLight {
     }
 }
 
-/// 유리 조각 위에 얹는 빛 두 겹. 모양에서 모서리 반지름·곡선 종류를 읽어 같은 윤곽으로 그리고,
+/// 유리 조각 위에 얹는 빛 두 겹. 모양에서 모서리 반지름, 곡선 종류를 읽어 같은 윤곽으로 그리고,
 /// 테두리 밖 어두운 선이 들어가도록 모양보다 사방 GlassLight.pad 만큼 크게 그린다.
 struct GlassLightView<S: Shape>: View {
     let shape: S
@@ -318,7 +318,7 @@ struct GlassLightView<S: Shape>: View {
 
 // MARK: - 유리 단추
 
-/// 누를 수 있는 유리 조각. macOS 26 이상은 시스템 유리가 마우스·누름에 스스로 반응하고,
+/// 누를 수 있는 유리 조각. macOS 26 이상은 시스템 유리가 마우스, 누름에 스스로 반응하고,
 /// 그 아래 버전은 마우스를 올리면 밝아지고 누르면 살짝 작아진다.
 struct GlassKeyStyle<S: Shape>: ButtonStyle {
     let shape: S
@@ -415,7 +415,7 @@ struct HaloShapesKey: PreferenceKey {
 
 /// 패널 뒤 흐림: 제어 센터처럼 유리 칸들의 둘레와 사이로 보이는 뒤 화면을 살짝 흐린다. 색은 입히지 않는다.
 /// (화면 기록 실측: 제어 센터는 칸 둘레 약 10pt 안쪽의 뒤 화면을 흐리고, 밝기는 거의 그대로 둔다. 칸 속 유리는 그 흐린 화면을 비춘다.)
-/// NSVisualEffectView에서 흐림 층(backdrop)만 남기고 색 층(fill·tone·바탕화면 색)과 채도 올림을 끈다.
+/// NSVisualEffectView에서 흐림 층(backdrop)만 남기고 색 층(fill, tone, 바탕화면 색)과 채도 올림을 끈다.
 /// 시스템 구조가 달라 색 층을 끄지 못하면 어두운 얼룩이 되므로, 그때는 아예 보이지 않게 한다.
 final class PanelHalo: NSVisualEffectView {
     static let space = "lhPanelHalo"

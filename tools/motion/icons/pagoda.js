@@ -1,12 +1,12 @@
 // 석탑 (Stone pagoda) — final, built from variant B.
 // Bulguksa Seokgatap (불국사 삼층석탑) drawn as ONE perfectly symmetric outline (the right half, mirrored):
-//   · base (이층기단): a lower plinth with a chamfered top, an upper die carved with corner pillars (우주), and a cover
+//  , base (이층기단): a lower plinth with a chamfered top, an upper die carved with corner pillars (우주), and a cover
 //     slab (갑석) with a 0.9 pt lip and a top that falls gently outward;
-//   · three body stones (탑신) that shrink 5 → 4 → 3 pt; body 1 carries corner pillars like the die below it;
-//   · three wide, thin roof stones (옥개석): a flat soffit with one corbel step (층급받침), a concave falling top
+//  , three body stones (탑신) that shrink 5 → 4 → 3 pt; body 1 carries corner pillars like the die below it;
+//  , three wide, thin roof stones (옥개석): a flat soffit with one corbel step (층급받침), a concave falling top
 //     (낙수면) that lifts softly into the corner (전각 반전), a slanted cut eave end, and an underside that runs flat
 //     and then sweeps up into the tip in one concave curve;
-//   · a 상륜부: a block with a rounded bowl shoulder (노반 · 복발), two rings (보륜) on a mast, a pointed jewel (보주).
+//  , a 상륜부: a block with a rounded bowl shoulder (노반, 복발), two rings (보륜) on a mast, a pointed jewel (보주).
 // Snow (탑 위에 눈이 조금씩): six-arm crystals drift down from open sky. Some land on open surfaces — the top roof
 // beside the finial and roof 1's lifted corner tips — touching at one arm tip; they rest, then melt by shrinking into
 // the point they touched. The pagoda itself is still.
@@ -211,7 +211,7 @@ var PAGODA = (function () {
     return out;
   }
   // near crystal ❄ (stellar dendrite): arms taper from DEN.w at the core to a sharp tip along a slightly concave edge;
-  // at DEN.at · r each carries a pair of thorn-shaped barbs, DEN.bw wide at the root and DEN.len long, that leave the
+  // at DEN.at, r each carries a pair of thorn-shaped barbs, DEN.bw wide at the root and DEN.len long, that leave the
   // arm at DEN.ang toward the tip. The arm runs on well past the barbs, so the crystal reads as ❄, not as a burr.
   var DEN = { w: 0.62, taper: 1.0, at: 0.56, ang: 50, len: 0.4, bw: 0.26 };
   function dendriteSide(r) {
@@ -225,7 +225,7 @@ var PAGODA = (function () {
     for (i = 1; i <= 3; i++) { var u2 = lerp(ub + half, r, i / 4); pts.push([u2, -hw(u2)]); }
     return pts;
   }
-  // small crystal: six slender lozenge arms, widest (SML.w) at SML.at · r, sharp tips, deep V valleys between them
+  // small crystal: six slender lozenge arms, widest (SML.w) at SML.at, r, sharp tips, deep V valleys between them
   var SML = { w: 0.4, at: 0.36 };
   function smallSide(r) {
     var vr = SML.w / 2 / Math.tan(Math.PI / 6) * 0.5;                              // valley just inside the arms' shoulders

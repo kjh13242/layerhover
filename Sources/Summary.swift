@@ -1,4 +1,4 @@
-// 주간 작업 요약 창: 이번 주 Figma 작업 시간, 집중 시간, 파일·페이지별 시간, 페이지 이동.
+// 주간 작업 요약 창: 이번 주 Figma 작업 시간, 집중 시간, 파일, 페이지별 시간, 페이지 이동.
 // 숫자는 사람 평가가 아니라 스스로 돌아보는 용도다. 기록은 이 Mac에만 있다.
 
 import AppKit
@@ -82,8 +82,8 @@ struct SummaryView: View {
                          help: L("10분 넘게 이어진 작업 구간", "Stretches longer than 10 minutes"))
                     tile(L("가장 긴 집중", "Longest focus"), durationText(t.longestFocus), nil)
                     tile(L("페이지 이동", "Page moves"), "\(t.edgeSwitches + t.manualSwitches)",
-                         L("Layerhover \(t.edgeSwitches) · 직접 \(t.manualSwitches)",
-                           "Layerhover \(t.edgeSwitches) · manual \(t.manualSwitches)"))
+                         L("Layerhover \(t.edgeSwitches), 직접 \(t.manualSwitches)",
+                           "Layerhover \(t.edgeSwitches), manual \(t.manualSwitches)"))
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -100,7 +100,7 @@ struct SummaryView: View {
                     }
                     .chartForegroundStyleScale([L("집중", "Focus"): Color.accentColor,
                                                 L("그 밖의 작업", "Other"): Color.accentColor.opacity(0.35)])
-                    // 세로축은 소수 시간(1.0·0.5) 대신 '1시간·30분'으로
+                    // 세로축은 소수 시간(1.0, 0.5) 대신 '1시간, 30분'으로
                     .chartYAxis {
                         AxisMarks(position: .trailing) { value in
                             AxisGridLine()
@@ -156,7 +156,7 @@ struct SummaryView: View {
     static let rows = 5                                   // 순위에 보여 주는 줄 수 (항상 이만큼 자리를 잡아 둔다)
     static let rowHeight: CGFloat = 40
     static let rankingHeight: CGFloat = 28 + CGFloat(rows) * rowHeight
-    /// 그래프 세로축 눈금: 0 · 30분 · 1시간 · 1시간 30분
+    /// 그래프 세로축 눈금: 0, 30분, 1시간, 1시간 30분
     static func hoursLabel(_ hours: Double) -> String {
         let m = Int((hours * 60).rounded())
         if m <= 0 { return "0" }

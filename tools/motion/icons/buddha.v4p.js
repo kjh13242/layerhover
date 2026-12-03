@@ -75,8 +75,8 @@ var BP_SHR = [6.45, 7.95];          // right shoulder (upright frame)
 var BP_LAPGAP = [[5.0, 9.38], [8.0, 9.7], [11.4, 9.98]];
 
 // ── timeline: 48 frames ──────────────────────────────────────────────────────────────────────────
-// 0–5 pensive · 5–17 the hand eases, back straightens, head lifts (head lags) · 17–27 upright, one breath ·
-// 27–40 sinks back, the head bows to the hand last · 40–47 pensive
+// 0–5 pensive, 5–17 the hand eases, back straightens, head lifts (head lags), 17–27 upright, one breath , 
+// 27–40 sinks back, the head bows to the hand last, 40–47 pensive
 var BP_K = [[0, 0], [5, 0], [17, 1, easeInOut], [27, 1], [39, -0.05, easeInOut], [44, 0], [48, 0]];
 var BP_KH = [[0, 0], [7, 0], [19, 1, easeInOut], [26, 1], [38, 0, easeInOut], [48, 0]];
 var BP_BREATH = [[0, 0], [18, 0], [22, 1], [27, 0], [48, 0]];
