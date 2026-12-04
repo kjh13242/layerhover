@@ -551,14 +551,11 @@ final class Pane {
     var toolbar: CGRect?
     var filePill: CGRect?
     var pageID: String?                          // 마지막으로 읽은 주소의 페이지 번호
-    var agents = 0                               // Figma가 보여 주는 연결된 AI 에이전트 수
     var popupOpen = false                        // Figma 메뉴, 팝업이 열려 있다 (그동안 페이지 버튼은 비켜 준다)
     var menuElsewhere = false                    // 마지막 전체 읽기에서 떠 있는 층 밖의 메뉴를 봤다
     var stackParent: AXUIElement?                // 떠 있는 층들의 부모 (빠른 팝업 확인에 쓴다)
     var lastFullLayout: TimeInterval = 0         // 마지막으로 화면 구조 전체를 읽은 때
     var needsLayout = false                      // 창, 화면이 움직여서 도구 막대, 파일 칸 자리를 다시 읽어야 한다
-    var agentsButton: AXUIElement?               // 찾아 둔 에이전트 단추 (2초마다 이름만 다시 읽는다)
-    var lastAgentWalk: TimeInterval = -10        // 에이전트 단추를 화면에서 마지막으로 찾은 때
     // 패널이 펼쳐지고 접히는 순간을 바로 알아채려고 붙잡아 두는 버튼들.
     // 접혀 있을 때는 "펼치기" 버튼이, 펼쳐져 있을 때는 "접기" 버튼이 화면에 있다. 사라지면 상태가 바뀐 것이다.
     var expandElement: AXUIElement?
@@ -629,7 +626,6 @@ enum ReadPace: Equatable {
     var address: TimeInterval { pick(0.2, 1, 10) }      // 주소의 페이지 번호
     var watch: TimeInterval { pick(0.5, 4, 15) }        // 떠 있는 메뉴, 팝업
     var layout: TimeInterval { pick(3, 15, 60) }        // 화면 구조 전체
-    var agentWalk: TimeInterval { pick(6, 12, 60) }     // 에이전트 단추 다시 찾기
     var rows: TimeInterval { pick(6, 20, 120) }         // 펼친 패널의 페이지 목록
     /// 확인 주기. 누른 것, 키 친 것을 0.1초 안에 알아채려고 이만큼은 깨어난다.
     /// 포인터를 가까이서 봐야 할 때만 Engine.quickTick(0.04초)으로 당긴다. 한 번 깨어나 확인하는 데 드는 고정 비용이
@@ -1456,7 +1452,6 @@ final class Engine {
     static let buttonBand: CGFloat = 76         // 아래 여백 12 + 버튼 48 + 위쪽 여유 16
     private var coverPending = false
     private var lastURLCheck: TimeInterval = 0
-    private var lastAgentCheck: TimeInterval = 0
 
     /// 파일 주소의 페이지 번호가 바뀌면 지금 페이지를 바꾼다. 패널을 열지 않아도 이름이 맞게 유지된다.
     /// 번호를 아직 모르는 페이지(가 본 적 없는 페이지, 또는 선택한 오브젝트 번호)는 무시한다.
@@ -1539,21 +1534,6 @@ final class Engine {
                 if open != pane.popupOpen { log("popup \(open) x=\(Int(pane.frame.minX)) (quick)"); pane.popupOpen = open; changed = true }
             } else if updateLayout(pane) { changed = true }
             let mode = pane.mode
-            // 에이전트 표시는 자주 바뀌지 않는다. 2초에 한 번만 찾는다 (CPU를 아끼려고).
-            if now - lastAgentCheck > 2 {
-                // 찾아 둔 에이전트 단추가 있으면 그 이름만 다시 읽는다. 화면에서 다시 찾는 일(호출 130~330번)은
-                // 단추가 사라졌을 때, 그리고 단추가 없을 때는 6초마다만 한다 (에이전트가 붙는 일은 드물다).
-                let agents: Int
-                if let b = pane.agentsButton, let n = AgentStatus.agents(from: b) {
-                    agents = n
-                } else if pane.agentsButton != nil || now - pane.lastAgentWalk > pace.agentWalk {
-                    pane.lastAgentWalk = now
-                    let found = AgentStatus.findAgents(in: pane.element); agents = found.count; pane.agentsButton = found.button
-                } else {
-                    agents = pane.agents
-                }
-                if agents != pane.agents { pane.agents = agents; changed = true; log("figma agents \(agents) in \(pane.fileKey)") }
-            }
             // 펼쳐져 있는 동안 페이지 목록 다시 읽기. 페이지가 70개쯤인 파일은 한 번 읽는 데 손쉬운 사용 호출이 2,000번 가까이
             // 들어서, 0.9초마다 읽으면 Layerhover CPU 2%, Figma CPU 4%를 썼다. 주소의 페이지 번호가 바뀌었을 때만 곧바로 읽고
             // 그 밖에는 6초마다 읽는다. 패널에서 직접 페이지를 옮기면 주소가 바뀌므로(0.2초마다 봄) 예전처럼 바로 알아채고,
@@ -1567,7 +1547,6 @@ final class Engine {
             // 페이지 목록을 읽으려고 패널을 저절로 펼치지 않는다. 패널은 사용자가 원할 때만 열린다:
             // 버튼, 단축키로 이동할 때(ensurePages, go), 또는 사용자가 직접 펼쳤을 때(위에서 읽음).
         }
-        if now - lastAgentCheck > 2 { lastAgentCheck = now }
         if changed { onPagesChanged?() }
     }
 
@@ -2409,7 +2388,6 @@ final class ChipModel: ObservableObject {
     @Published var style = FigmaStyle(dark: true)
     @Published var windowClip: CGRect?   // 버튼 창 안에서 본 Figma 창 영역
     @Published var hovering = false      // 마우스가 올라가 있는지
-    @Published var agent = AgentState()  // Claude가 이 파일을 고치는 중이면 아이콘이 바뀐다
     @Published var peekArrows = false    // 단축키로 뒤로, 앞으로를 눌렀는데 갈 곳이 없을 때 ‹ › 를 잠깐 보여 준다
     static let height: CGFloat = 48
     static let windowRadius: CGFloat = 16  // macOS 창 모서리
@@ -2427,34 +2405,16 @@ final class ChipModel: ObservableObject {
     var compact: Bool { width < ChipModel.titleWidth }
 }
 
-/// 페이지 버튼 왼쪽 아이콘. 평소엔 문서, 페이지를 읽는 동안 모래시계,
-/// Claude가 작업 중이면 반짝이는 별 (도구를 쓰는 동안 숨 쉬듯 깜빡인다).
+/// 페이지 버튼 왼쪽 아이콘. 평소엔 문서, 페이지를 읽는 동안 모래시계.
 struct ChipIcon: View {
     let busy: Bool
-    let agent: AgentState
     let color: Color
-    @State private var pulse = false
-    static let claude = Color(hex: 0xD97757)
 
     var body: some View {
-        Group {
-            if agent.active {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(ChipIcon.claude)
-                    .opacity(agent.hookWorking && pulse ? 0.35 : 1)
-                    .onAppear { pulse = true }
-                    .animation(agent.hookWorking ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .default,
-                               value: pulse)
-            } else {
-                Image(systemName: busy ? "hourglass" : "doc")
-                    .font(.system(size: 13, weight: .light))
-                    .foregroundStyle(color)
-            }
-        }
-        .frame(width: 24, height: 24)
-        .transition(.opacity)
-        .animation(.easeInOut(duration: 0.2), value: agent.active)
+        Image(systemName: busy ? "hourglass" : "doc")
+            .font(.system(size: 13, weight: .light))
+            .foregroundStyle(color)
+            .frame(width: 24, height: 24)
     }
 }
 
@@ -2477,7 +2437,7 @@ struct ChipView: View {
         HStack(spacing: 1) {
             Button(action: open) {
                 HStack(spacing: 4) {
-                    ChipIcon(busy: model.busy, agent: model.agent, color: st.text)
+                    ChipIcon(busy: model.busy, color: st.text)
                     if showTitle {
                         // 페이지가 바뀌면 이름이 바로 바뀌지 않고 겹쳐지듯 넘어간다
                         Text(model.title).font(FigmaStyle.font()).tracking(0.055)
@@ -2582,7 +2542,8 @@ final class PageNavigator: NSObject, NSWindowDelegate {
             lastActivity = now
             let pane = engine.targetPane()
             ActivityLog.shared.tick(figmaFront: figmaFront, file: pane?.fileKey,
-                                    page: pane.flatMap { engine.book(for: $0).current?.label })
+                                    page: pane.flatMap { engine.book(for: $0).current?.label },
+                                    ai: figmaFront || !ActivityLog.shared.enabled ? nil : AIFront.current())
         }
     }
 
@@ -2692,7 +2653,6 @@ final class PageNavigator: NSObject, NSWindowDelegate {
         if paletteModel.style != style { paletteModel.style = style }
         if palette?.isVisible == true { refreshPalette() }
         let front = engine.isFigmaActive && AXTrust.ok && showChip
-        let hook = AgentStatus.hook()
         var seen = Set<ObjectIdentifier>()
         // Figma의 메뉴, 팝업은 Figma 창 안에 그려져서, 그 위에 뜬 페이지 버튼이 가릴 수 있다. 열려 있는 동안은 숨긴다.
         for p in engine.visiblePanes where front && p.mode == .minimized && !p.popupOpen {
@@ -2707,11 +2667,6 @@ final class PageNavigator: NSObject, NSWindowDelegate {
             if chip.model.canBack != !b.back.isEmpty { chip.model.canBack = !b.back.isEmpty }
             if chip.model.canForward != !b.forward.isEmpty { chip.model.canForward = !b.forward.isEmpty }
             if chip.model.busy != busy { chip.model.busy = busy }
-            // 훅은 어느 파일인지 모르므로: 에이전트가 붙은 파일이 있으면 그 파일에만, 없으면 보이는 모든 파일에 띄운다.
-            let anyFigmaAgent = engine.visiblePanes.contains { $0.agents > 0 }
-            let agent = AgentState(figmaAgents: p.agents, hookWorking: hook.working && (p.agents > 0 || !anyFigmaAgent),
-                                   tool: hook.tool)
-            if chip.model.agent != agent { chip.model.agent = agent }
             // 자리는 설정(페이지 버튼 위치)에 따른다.
             //  왼쪽 아래: Figma 아래쪽 도구 막대와 같은 줄, 같은 높이. 폭은 도구 막대 왼쪽 끝까지 남은 공간에 맞춰 줄이고, 아주 좁으면 숨긴다.
             //  왼쪽 위: 왼쪽 위 파일 이름 칸 바로 아래.   가운데 위: 위쪽 줄 가운데 (파일 이름 칸과 공유 칸 사이).
@@ -3318,7 +3273,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try? p.run()
             NSApp.terminate(nil)
         }
-        a.connectClaude = closing { [weak self] in self?.connectClaude() }
         a.showGuide = closing { [weak self] in self?.showGuide() }
         a.showLog = closing { [weak self] in self?.showLog() }
         a.showSettings = closing { [weak self] in self?.showSettings() }
@@ -3476,36 +3430,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func showSummary() { summary.show() }
-
-    /// Claude Code 설정(~/.claude/settings.json)에 넣을 훅 설정을 복사해 준다. 설정 파일은 직접 고치지 않는다.
-    @objc func connectClaude() {
-        let script = Bundle.main.resourceURL?.appendingPathComponent("claude-hook.sh").path
-            ?? "/Applications/Layerhover.app/Contents/Resources/claude-hook.sh"
-        let cmd = ["type": "command", "command": script]
-        let figmaTools = "mcp__.*(use_figma|figma_design|upload_assets|create_new_file|send_code_to_figma|shader|generative_plugin|code_connect_map)"
-        let hooks: [String: Any] = ["hooks": [
-            "PreToolUse": [["matcher": figmaTools, "hooks": [cmd]]],
-            "PostToolUse": [["matcher": figmaTools, "hooks": [cmd]]],
-            "Stop": [["hooks": [cmd]]],
-        ]]
-        let data = (try? JSONSerialization.data(withJSONObject: hooks, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
-        let text = String(data: data, encoding: .utf8) ?? ""
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert()
-        a.messageText = L("Claude Code 설정을 복사했어요", "Copied the Claude Code settings")
-        a.informativeText = L("""
-            ~/.claude/settings.json 의 "hooks"에 붙여 넣으면, Claude가 Figma를 고치는 동안 페이지 버튼에 ✦ 표시가 나와요.
-            이미 hooks가 있다면 PreToolUse, PostToolUse, Stop 항목만 합쳐 넣어 주세요.
-            Figma에 AI 에이전트가 연결되면 이 설정 없이도 ✦ 가 나와요.
-            """, """
-            Paste it into "hooks" in ~/.claude/settings.json. While Claude edits Figma, the page button shows ✦.
-            If you already have hooks, merge the PreToolUse, PostToolUse and Stop entries.
-            Without it, ✦ still appears when Figma shows an AI agent connected to the file.
-            """)
-        a.runModal()
-    }
 
     @objc func toggleWorkLog() {
         ActivityLog.shared.flush()
@@ -3759,6 +3683,15 @@ if let i = args.firstIndex(of: "--render-palette"), args.count > i + 1 {
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1]))
     exit(0)
 }
+if args.contains("--ai-probe") {
+    // 시험용: 앞에 있는 앱과, 떠 있는 브라우저마다 AI 사이트로 읽히는지 보여 준다.
+    print("trusted", AXIsProcessTrusted(), "front", NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-", "->", AIFront.current() ?? "-")
+    for app in NSWorkspace.shared.runningApplications where AIFront.browsers.contains(app.bundleIdentifier ?? "") {
+        print(app.bundleIdentifier ?? "", "->", AIFront.browser(pid: app.processIdentifier) ?? "-")
+    }
+    exit(0)
+}
+
 if args.contains("--render-summary"), let i = args.firstIndex(of: "--render-summary"), args.count > i + 1 {
     // 테스트용: 이번 주 요약 창을 PNG로 저장한다.
     _ = NSApplication.shared

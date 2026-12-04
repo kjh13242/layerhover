@@ -155,8 +155,8 @@ func runSelfTests() -> Bool {
     check("잠깐 쉬는 것은 자리를 비운 것이 아니다", P.choose(structuralAge: 100, anyAge: 10, inTransition: false) == .calm)
     check("바쁠 때의 간격은 예전과 같다",
           P.busy.refresh == 0.7 && P.busy.frames == 0.11 && P.busy.address == 0.2 && P.busy.watch == 0.5
-          && P.busy.layout == 3 && P.busy.agentWalk == 6 && P.busy.rows == 6)
-    let gaps: [(P) -> TimeInterval] = [{ $0.refresh }, { $0.frames }, { $0.address }, { $0.watch }, { $0.layout }, { $0.agentWalk }, { $0.rows }]
+          && P.busy.layout == 3 && P.busy.rows == 6)
+    let gaps: [(P) -> TimeInterval] = [{ $0.refresh }, { $0.frames }, { $0.address }, { $0.watch }, { $0.layout }, { $0.rows }]
     check("조용할수록 덜 읽는다", gaps.allSatisfy { $0(.busy) < $0(.calm) && $0(.calm) < $0(.away) })
     check("조용할 때도 키 입력은 0.1초 안에 알아챈다", P.calm.tick <= 0.1 && P.busy.tick <= 0.1)
     check("확인 주기: 포인터를 볼 때 0.04초, 그 밖에는 0.1초, 자리를 비우면 0.5초",
@@ -190,6 +190,21 @@ func runSelfTests() -> Bool {
     check("새로워진 점은 언어별로 고른다", WhatsNew.items(fromBody: notes, korean: true) == ["한국어 항목"]
           && WhatsNew.items(fromBody: notes, korean: false) == ["English item"]
           && WhatsNew.items(fromBody: "- only English", korean: true) == ["only English"])
+    check("AI 사이트는 주소로 안다", AIFront.site(host: "claude.ai") == "Claude" && AIFront.site(host: "www.chatgpt.com") == "ChatGPT"
+          && AIFront.site(host: "gemini.google.com") == "Gemini" && AIFront.site(host: "figma.com") == nil
+          && AIFront.site(host: "notclaude.ai") == nil && AIFront.site(host: nil) == nil)
+    check("AI 사이트는 창 제목으로도 안다", AIFront.name(forTitle: "로고 시안 - Claude") == "Claude" && AIFront.name(forTitle: "Gemini") == "Gemini"
+          && AIFront.name(forTitle: "Claude Monet - Wikipedia") == nil && AIFront.name(forTitle: "") == nil)
+    check("AI 앱은 번들 ID로 안다", AIFront.apps["com.anthropic.claudefordesktop"] == "Claude" && AIFront.apps["com.openai.chat"] == "ChatGPT")
+    let oldDay = #"{"date":"2026-11-20","active":3600,"focus":1200,"longestFocus":900,"files":{"A":3600},"pages":{},"edgeSwitches":2,"manualSwitches":1,"reveals":3,"paletteOpens":0,"leaves":4}"#
+    let decoded = try? JSONDecoder().decode(DayStats.self, from: Data(oldDay.utf8))
+    check("AI 시간이 없던 예전 기록도 읽힌다", decoded?.active == 3600 && decoded?.leaves == 4 && decoded?.ai == 0 && decoded?.aiApps.isEmpty == true)
+    var aiDay = DayStats(date: "2026-11-21"); aiDay.ai = 1800; aiDay.aiApps = ["Claude": 1800]
+    let round = (try? JSONEncoder().encode(aiDay)).flatMap { try? JSONDecoder().decode(DayStats.self, from: $0) }
+    check("AI 시간은 저장했다 다시 읽힌다", round?.ai == 1800 && round?.aiApps["Claude"] == 1800)
+    check("CSV에 AI 시간이 앱별로 들어간다", ActivityLog.csv([aiDay]).contains("2026-11-21,ai,\"Claude\",\"\",30.0"))
+    check("AI 칸 아래에는 많이 쓴 앱 둘만", SummaryView.aiNote(["Claude": 7200, "ChatGPT": 1200, "Gemini": 600, "Grok": 30])
+          == L("Claude 2시간, ChatGPT 20분", "Claude 2 h, ChatGPT 20 min") && SummaryView.aiNote([:]) == nil)
 
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0

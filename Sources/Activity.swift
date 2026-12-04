@@ -1,4 +1,5 @@
 // 작업 기록: Figma를 쓴 시간을 파일, 페이지별로 모으고 페이지 이동을 센다.
+// AI와 대화한 시간도 같은 규칙으로 센다 (앞에 있고 손을 대고 있던 시간). 둘을 나란히 견주려고.
 // 이 Mac에만 저장한다 (~/Library/Application Support/Layerhover/Activity/날짜.json). 밖으로 보내지 않는다.
 
 import AppKit
@@ -17,6 +18,28 @@ struct DayStats: Codable {
     var reveals = 0                   // 화면 끝으로 패널을 꺼낸 횟수
     var paletteOpens = 0              // 페이지 이동 창을 연 횟수
     var leaves = 0                    // Figma에서 다른 앱으로 넘어간 횟수
+    var ai: Double = 0                // AI 앱이나 AI 사이트가 앞에 있고 손을 대고 있던 시간
+    var aiApps: [String: Double] = [:] // "Claude", "ChatGPT" 처럼 이름별
+}
+
+/// 예전 기록 파일(새 항목이 없는 것)도 읽히게, 없는 항목은 기본값으로 채운다.
+extension DayStats {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        active = try c.decodeIfPresent(Double.self, forKey: .active) ?? 0
+        focus = try c.decodeIfPresent(Double.self, forKey: .focus) ?? 0
+        longestFocus = try c.decodeIfPresent(Double.self, forKey: .longestFocus) ?? 0
+        files = try c.decodeIfPresent([String: Double].self, forKey: .files) ?? [:]
+        pages = try c.decodeIfPresent([String: Double].self, forKey: .pages) ?? [:]
+        edgeSwitches = try c.decodeIfPresent(Int.self, forKey: .edgeSwitches) ?? 0
+        manualSwitches = try c.decodeIfPresent(Int.self, forKey: .manualSwitches) ?? 0
+        reveals = try c.decodeIfPresent(Int.self, forKey: .reveals) ?? 0
+        paletteOpens = try c.decodeIfPresent(Int.self, forKey: .paletteOpens) ?? 0
+        leaves = try c.decodeIfPresent(Int.self, forKey: .leaves) ?? 0
+        ai = try c.decodeIfPresent(Double.self, forKey: .ai) ?? 0
+        aiApps = try c.decodeIfPresent([String: Double].self, forKey: .aiApps) ?? [:]
+    }
 }
 
 enum ActivityEvent { case edgeSwitch, manualSwitch, reveal, palette }
@@ -54,7 +77,8 @@ final class ActivityLog {
     }
 
     /// 1초쯤마다 불린다. figmaFront: Figma가 앞에 있는지. file, page: 지금 보고 있는 파일과 페이지.
-    func tick(figmaFront: Bool, file: String?, page: String?) {
+    /// ai: 앞에 있는 AI 앱이나 사이트의 이름 (Figma가 앞에 있으면 nil).
+    func tick(figmaFront: Bool, file: String?, page: String?, ai: String? = nil) {
         let now = ProcessInfo.processInfo.systemUptime
         defer { lastTick = now }
         guard enabled, let last = lastTick else { return }
@@ -64,7 +88,13 @@ final class ActivityLog {
         if wasFront && !figmaFront { today.leaves += 1; dirty = true }
         wasFront = figmaFront
 
-        if figmaFront && ActivityLog.idleSeconds() < ActivityLog.idleLimit {
+        let present = ActivityLog.idleSeconds() < ActivityLog.idleLimit
+        if let ai, !figmaFront, present {
+            today.ai += dt
+            today.aiApps[ai, default: 0] += dt
+            dirty = true
+        }
+        if figmaFront && present {
             awaySince = nil
             today.active += dt
             streak += dt
@@ -170,15 +200,18 @@ final class ActivityLog {
         return v.doubleValue / 1_000_000_000
     }
 
-    /// 주간 기록을 CSV로 (날짜, 파일, 페이지, 분)
+    /// 주간 기록을 CSV로 (날짜, 종류, 파일 또는 앱, 페이지, 분). AI 시간은 종류 ai, 앱 이름으로.
     static func csv(_ days: [DayStats]) -> String {
-        var rows = ["date,file,page,minutes"]
+        var rows = ["date,kind,file,page,minutes"]
         func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         for d in days {
             for (k, v) in d.pages.sorted(by: { $0.value > $1.value }) {
                 let parts = k.split(separator: "\t", maxSplits: 1).map(String.init)
-                rows.append([d.date, q(parts.first ?? ""), q(parts.count > 1 ? parts[1] : ""),
+                rows.append([d.date, "figma", q(parts.first ?? ""), q(parts.count > 1 ? parts[1] : ""),
                              String(format: "%.1f", v / 60)].joined(separator: ","))
+            }
+            for (k, v) in d.aiApps.sorted(by: { $0.value > $1.value }) {
+                rows.append([d.date, "ai", q(k), q(""), String(format: "%.1f", v / 60)].joined(separator: ","))
             }
         }
         return rows.joined(separator: "\n") + "\n"

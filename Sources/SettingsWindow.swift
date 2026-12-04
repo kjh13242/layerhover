@@ -18,7 +18,7 @@ extension SettingsPane {
         switch self {
         case .reveal: return L("Figma 화면 끝에 마우스를 대면 접어 둔 패널이 나와요.", "Push the pointer against Figma's edge to bring hidden panels out.")
         case .pages: return L("패널을 열지 않고도 페이지를 찾고 오가요.", "Find and switch pages without opening the panel.")
-        case .general: return L("시작, 메뉴 막대, 작업 기록, Claude 연결을 정해요.", "Startup, menu bar, activity log and Claude.")
+        case .general: return L("시작, 메뉴 막대, 작업 기록을 정해요.", "Startup, menu bar and activity log.")
         case .about: return L("버전과 업데이트, 권한, 사용법과 진단 기록.", "Version, updates, permissions, help and diagnostics.")
         }
     }
@@ -539,22 +539,14 @@ struct SettingsView: View {
                 }
             }
             SettingsCard(title: L("작업 기록", "Activity")) {
-                SettingRow(title: L("작업 시간 기록하기", "Record time in Figma"),
-                           note: L("파일별 작업 시간을 이 Mac에만 저장해요", "Keeps time per file on this Mac only")) {
-                    SettingSwitch(isOn: model.workLog, label: L("작업 시간 기록하기", "Record time in Figma"), action: model.actions.toggleWorkLog)
+                SettingRow(title: L("작업 시간 기록하기", "Record work time"),
+                           note: L("Figma와 AI 앱을 쓴 시간을 이 Mac에만 저장해요", "Time in Figma and AI apps, kept on this Mac only")) {
+                    SettingSwitch(isOn: model.workLog, label: L("작업 시간 기록하기", "Record work time"), action: model.actions.toggleWorkLog)
                 }
                 CardDivider()
                 SettingRow(title: L("이번 주 작업 기록", "This week's activity"),
                            note: L("요일별, 파일별로 모아 보고 내보낼 수 있어요", "By day and by file, with export")) {
                     Button(L("열기…", "Open…"), action: model.actions.showSummary).controlSize(.regular)
-                }
-            }
-            SettingsCard(title: "Claude",
-                         footnote: L("~/.claude/settings.json 에 붙여 넣을 내용만 복사해요. 파일은 고치지 않아요.",
-                                     "Copies what to paste into Claude Code's ~/.claude/settings.json. Layerhover never edits the file itself.")) {
-                SettingRow(title: L("Claude 작업 상태 보기", "Show Claude activity"),
-                           note: L("Claude가 Figma를 고치는 동안 페이지 버튼에 ✦ 가 떠요", "The page button shows ✦ while Claude edits Figma")) {
-                    Button(L("설정 복사…", "Copy Settings…"), action: model.actions.connectClaude).controlSize(.regular)
                 }
             }
         }

@@ -14,9 +14,6 @@ done
 lipo -create build/Layerhover-arm64 build/Layerhover-x86_64 -output "$APP/Contents/MacOS/Layerhover"
 
 cp Info.plist "$APP/Contents/Info.plist"
-# Claude Code 훅 스크립트 (Claude 작업 상태 표시용)
-cp tools/claude-hook.sh "$APP/Contents/Resources/claude-hook.sh"
-chmod +x "$APP/Contents/Resources/claude-hook.sh"
 # 메뉴 막대 아이콘 장면 (Figma에서 내려받은 marks-src/frames.svg 를 tools/marks-tool.swift bake 로 구운 것)
 cp -R Resources/Marks "$APP/Contents/Resources/Marks"
 swift tools/make-icon.swift build/AppIcon.iconset

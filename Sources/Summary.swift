@@ -1,4 +1,4 @@
-// 주간 작업 요약 창: 이번 주 Figma 작업 시간, 집중 시간, 파일, 페이지별 시간, 페이지 이동.
+// 주간 작업 요약 창: 이번 주 Figma 작업 시간과 AI 대화 시간, 집중 시간, 파일, 페이지별 시간, 페이지 이동.
 // 숫자는 사람 평가가 아니라 스스로 돌아보는 용도다. 기록은 이 Mac에만 있다.
 
 import AppKit
@@ -24,6 +24,8 @@ final class SummaryModel: ObservableObject {
             t.reveals += d.reveals; t.paletteOpens += d.paletteOpens; t.leaves += d.leaves
             for (k, v) in d.files { t.files[k, default: 0] += v }
             for (k, v) in d.pages { t.pages[k, default: 0] += v }
+            t.ai += d.ai
+            for (k, v) in d.aiApps { t.aiApps[k, default: 0] += v }
         }
         return t
     }
@@ -56,7 +58,7 @@ struct SummaryView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("이번 주 Figma 작업", "This week in Figma")).font(.title2.weight(.semibold))
+                        Text(L("이번 주 작업", "This week")).font(.title2.weight(.semibold))
                         Text(model.rangeText).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -76,11 +78,12 @@ struct SummaryView: View {
                 }
 
                 HStack(spacing: 12) {
-                    tile(L("작업 시간", "Time in Figma"), durationText(t.active), nil,
+                    tile(L("Figma 작업", "Figma"), durationText(t.active), nil, dot: SummaryView.figmaColor,
                          help: L("Figma가 앞에 있고 손을 대고 있던 시간", "Figma in front and you were active"))
+                    tile(L("AI 대화", "AI chat"), durationText(t.ai), SummaryView.aiNote(t.aiApps), dot: SummaryView.aiColor,
+                         help: L("AI 앱이나 AI 사이트가 앞에 있고 손을 대고 있던 시간", "An AI app or site in front and you were active"))
                     tile(L("집중 시간", "Focus time"), durationText(t.focus), nil,
-                         help: L("10분 넘게 이어진 작업 구간", "Stretches longer than 10 minutes"))
-                    tile(L("가장 긴 집중", "Longest focus"), durationText(t.longestFocus), nil)
+                         help: L("Figma에서 10분 넘게 이어진 작업 구간", "Figma stretches longer than 10 minutes"))
                     tile(L("페이지 이동", "Page moves"), "\(t.edgeSwitches + t.manualSwitches)",
                          L("Layerhover \(t.edgeSwitches), 직접 \(t.manualSwitches)",
                            "Layerhover \(t.edgeSwitches), manual \(t.manualSwitches)"))
@@ -88,18 +91,26 @@ struct SummaryView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("하루별", "By day")).font(.headline)
+                    // 날마다 막대 둘: 왼쪽 Figma(집중 + 그 밖의 작업), 오른쪽 AI. 둘의 차이가 한 주 동안 어떻게 바뀌는지 본다.
                     Chart {
                         ForEach(model.days, id: \.date) { d in
                             BarMark(x: .value(L("날짜", "Day"), weekday(d.date)),
                                     y: .value(L("시간", "Hours"), d.focus / 3600))
-                                .foregroundStyle(by: .value(L("종류", "Kind"), L("집중", "Focus")))
+                                .foregroundStyle(by: .value(L("종류", "Kind"), SummaryView.kFocus))
+                                .position(by: .value(L("어디", "Where"), "Figma"))
                             BarMark(x: .value(L("날짜", "Day"), weekday(d.date)),
                                     y: .value(L("시간", "Hours"), max(0, d.active - d.focus) / 3600))
-                                .foregroundStyle(by: .value(L("종류", "Kind"), L("그 밖의 작업", "Other")))
+                                .foregroundStyle(by: .value(L("종류", "Kind"), SummaryView.kOther))
+                                .position(by: .value(L("어디", "Where"), "Figma"))
+                            BarMark(x: .value(L("날짜", "Day"), weekday(d.date)),
+                                    y: .value(L("시간", "Hours"), d.ai / 3600))
+                                .foregroundStyle(by: .value(L("종류", "Kind"), SummaryView.kAI))
+                                .position(by: .value(L("어디", "Where"), "AI"))
                         }
                     }
-                    .chartForegroundStyleScale([L("집중", "Focus"): Color.accentColor,
-                                                L("그 밖의 작업", "Other"): Color.accentColor.opacity(0.35)])
+                    .chartForegroundStyleScale([SummaryView.kFocus: SummaryView.figmaColor,
+                                                SummaryView.kOther: SummaryView.figmaColor.opacity(0.35),
+                                                SummaryView.kAI: SummaryView.aiColor])
                     // 세로축은 소수 시간(1.0, 0.5) 대신 '1시간, 30분'으로
                     .chartYAxis {
                         AxisMarks(position: .trailing) { value in
@@ -153,6 +164,16 @@ struct SummaryView: View {
         .onAppear { model.reload() }
     }
 
+    static let figmaColor = Color.accentColor
+    static let aiColor = Color(hex: 0xAF6BF0)
+    static let kFocus = L("Figma 집중", "Figma focus")
+    static let kOther = L("Figma 그 밖의 작업", "Figma other")
+    static let kAI = L("AI 대화", "AI chat")
+    /// AI 칸 아래 한 줄: 많이 쓴 앱 둘 ("Claude 3시간, ChatGPT 20분")
+    static func aiNote(_ apps: [String: Double], limit: Int = 2) -> String? {
+        let top = apps.filter { $0.value >= 60 }.sorted { $0.value > $1.value }.prefix(limit)
+        return top.isEmpty ? nil : top.map { "\($0.key) \(durationText($0.value))" }.joined(separator: ", ")
+    }
     static let rows = 5                                   // 순위에 보여 주는 줄 수 (항상 이만큼 자리를 잡아 둔다)
     static let rowHeight: CGFloat = 40
     static let rankingHeight: CGFloat = 28 + CGFloat(rows) * rowHeight
@@ -174,11 +195,21 @@ struct SummaryView: View {
         return o.string(from: d)
     }
 
-    private func tile(_ title: String, _ value: String, _ note: String?, help: String? = nil) -> some View {
+    private func tile(_ title: String, _ value: String, _ note: String?, dot: Color? = nil, help: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                if let dot { Circle().fill(dot).frame(width: 7, height: 7) }   // 그래프의 막대 색과 같은 점
+                Text(title).font(.caption).foregroundStyle(.secondary)
+            }
             Text(value).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            if let note { Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2) }
+            if let note {
+                // 칸이 좁으면 첫 항목만 ("Claude 8시간, ChatGPT 1시간" → "Claude 8시간")
+                ViewThatFits(in: .horizontal) {
+                    Text(note).fixedSize()
+                    Text(note.components(separatedBy: ", ").first ?? note).lineLimit(1)
+                }
+                .font(.caption2).foregroundStyle(.tertiary)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56, alignment: .topLeading)   // 설명 줄을 뺀 만큼 낮춘다
         .padding(12)

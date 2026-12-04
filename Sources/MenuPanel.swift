@@ -354,7 +354,6 @@ final class MenuModel: ObservableObject {
         var toggleWorkLog: () -> Void = {}
         var toggleLogin: () -> Void = {}
         var setLanguage: (String) -> Void = { _ in }
-        var connectClaude: () -> Void = {}
         var showGuide: () -> Void = {}
         var showLog: () -> Void = {}
         var showSettings: () -> Void = {}
