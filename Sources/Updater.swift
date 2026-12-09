@@ -294,6 +294,7 @@ final class Updater {
         do {
             try p.run()
             log("update: relaunching into new version")
+            ChromeBar.keepOnQuit = true
             NSApp.terminate(nil)
         } catch {
             log("update: could not start installer")
@@ -305,7 +306,8 @@ final class Updater {
     /// 설정, 패널에 보여 줄 한 줄
     var statusLine: String {
         switch state {
-        case .idle: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? L("하루 한 번 새 버전을 확인해요", "Checks for a new version once a day")
+        // 아무 일도 없을 때는 비워 둔다: 설정 창은 설명이 아니라 결과만 보여 준다
+        case .idle: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? ""
         case .checking: return L("확인하는 중…", "Checking…")
         case .upToDate: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? L("최신 버전이에요", "You're up to date")
         case .available(let v): return autoInstall ? L("\(v) 받는 중…", "Getting \(v)…") : L("새 버전 \(v)\(Self.iGa(v)) 있어요", "Version \(v) is available")

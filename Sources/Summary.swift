@@ -133,8 +133,8 @@ struct SummaryView: View {
 
                 HStack(spacing: 20) {
                     stat("arrow.up.forward.app", t.leaves, L("다른 앱", "Left Figma"), L("다른 앱으로 넘어간 횟수", "Times you left Figma"))
-                    stat("sidebar.left", t.reveals, L("패널 꺼내기", "Edge peeks"), L("화면 끝으로 패널을 꺼낸 횟수", "Panel reveals at the edge"))
-                    stat("doc.text.magnifyingglass", t.paletteOpens, L("페이지 검색", "Page search"), L("페이지 검색 창을 연 횟수", "Times page search opened"))
+                    stat("sidebar.left", t.reveals, L("패널 펼치기", "Edge peeks"), L("화면 끝으로 패널을 펼친 횟수", "Panels expanded at the edge"))
+                    stat("doc.text.magnifyingglass", t.paletteOpens, L("페이지 찾기", "Find Page"), L("페이지 찾기 창을 연 횟수", "Times Find Page opened"))
                     Spacer()
                     HStack(spacing: 4) {
                         LHIcon(symbol: "lock")
@@ -284,7 +284,7 @@ final class SummaryWindow: NSObject, NSWindowDelegate {
             .background(WindowGlass().ignoresSafeArea()))
         if #available(macOS 13.0, *) { host.sizingOptions = [] }   // 내용에 따라 창 크기를 바꾸지 않는다
         let w = NSWindow(contentViewController: host)
-        w.title = L("작업 기록", "Activity")
+        w.title = L("작업 시간", "Work Time")
         w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         w.titlebarAppearsTransparent = true
         w.isOpaque = false; w.backgroundColor = .clear

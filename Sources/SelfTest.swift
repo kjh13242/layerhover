@@ -183,6 +183,20 @@ func runSelfTests() -> Bool {
     check("1초가 지나면 조용한 빠르기로 돌아간다", !folding.inTransition(101.5) && !folding.needsQuickTick(101.5))
     let fresh = Pane(element: AXUIElementCreateSystemWide(), frame: .zero, now: 0)
     check("처음 본 화면은 기본 상태를 맞출 때까지 0.04초로 본다", fresh.needsQuickTick(100) && fresh.inTransition(100))
+    // 펼치기를 포기한 뒤 Figma가 늦게 펼친 경우: 사용자가 펼친 것으로 보면 다시 접지 않아 펼친 채 고정된다
+    let pill = CGRect(x: 12, y: 89, width: 182, height: 48)
+    check("포기한 뒤 늦게 펼쳐지면 Layerhover가 이어받는다", !Engine.expandedByUser(pointer: CGPoint(x: 900, y: 500), filePill: pill, clickAge: 30, keyAge: 30))
+    check("펼치기 단추 칸을 방금 눌렀으면 사용자가 펼친 것", Engine.expandedByUser(pointer: CGPoint(x: 40, y: 110), filePill: pill, clickAge: 0.2, keyAge: 30))
+    check("커서가 단추 칸 위에 있어도 누르지 않았으면 이어받는다", !Engine.expandedByUser(pointer: CGPoint(x: 40, y: 110), filePill: pill, clickAge: 30, keyAge: 30))
+    check("Figma를 앞으로 가져오며 누른 다른 곳은 사용자가 펼친 것이 아니다", !Engine.expandedByUser(pointer: CGPoint(x: 900, y: 500), filePill: pill, clickAge: 0.2, keyAge: 30))
+    check("방금 Figma에 키를 쳤으면 사용자가 펼친 것 (단축키)",
+          Engine.expandedByUser(pointer: CGPoint(x: 900, y: 500), filePill: pill, clickAge: 30, keyAge: Engine.keyAgeInFigma(0.3, frontFor: 60)))
+    check("⌘Tab 처럼 Figma로 오면서 친 키는 Figma에 친 키가 아니다", Engine.keyAgeInFigma(0.5, frontFor: 0.3) == .infinity
+          && !Engine.expandedByUser(pointer: CGPoint(x: 900, y: 500), filePill: pill, clickAge: 30, keyAge: Engine.keyAgeInFigma(0.5, frontFor: 0.3)))
+    check("포기하기 전에는 이어받을 일이 없다", fresh.lateExpandUntil == 0)
+    // 자리를 비웠다 돌아오면 펼쳐 두고 간 패널을 접고 시작한다
+    check("5분 넘게 비웠다 돌아오면 다시 시작으로 본다", Engine.isBack(lastWork: 100, now: 100 + Engine.awayGap + 1))
+    check("잠깐 다른 앱에 다녀온 것은 다시 시작이 아니다", !Engine.isBack(lastWork: 100, now: 160) && !Engine.isBack(lastWork: 100, now: 100 + Engine.awayGap - 1))
 
     check("선택 개수를 설명에서 읽는다", FigmaReader.selectedCount("Figma Design, 1 item selected") == 1
           && FigmaReader.selectedCount("Figma Design, 12 items selected") == 12 && FigmaReader.selectedCount("Figma Design") == 0)
@@ -205,6 +219,60 @@ func runSelfTests() -> Bool {
     check("CSV에 AI 시간이 앱별로 들어간다", ActivityLog.csv([aiDay]).contains("2026-11-21,ai,\"Claude\",\"\",30.0"))
     check("AI 칸 아래에는 많이 쓴 앱 둘만", SummaryView.aiNote(["Claude": 7200, "ChatGPT": 1200, "Gemini": 600, "Grok": 30])
           == L("Claude 2시간, ChatGPT 20분", "Claude 2 h, ChatGPT 20 min") && SummaryView.aiNote([:]) == nil)
+
+    print("Chrome 북마크바")
+    // 창 위 30, 주소창 줄 아래 끝 116, 펼치면 바 아래 끝 150. 바 아래 3pt까지는 아직 바
+    let cbHidden = ChromeBar.Geometry(window: CGRect(x: 0, y: 30, width: 1500, height: 1000), toolbarBottom: 116, barBottom: nil, onNewTab: false)
+    var cbShown = cbHidden; cbShown.barBottom = 150
+    func cz(_ x: CGFloat, _ y: CGFloat, _ g: ChromeBar.Geometry) -> ChromeBar.Zone { ChromeBar.zone(CGPoint(x: x, y: y), g, margin: 3) }
+    check("탭 줄과 주소창 줄은 위쪽", cz(300, 40, cbHidden) == .top && cz(300, 100, cbHidden) == .top)
+    check("접혀 있으면 주소창 바로 아래부터 페이지", cz(300, 117, cbHidden) == .page)
+    check("펼친 바 위와 그 아래 3pt 안은 바", cz(300, 120, cbShown) == .bar && cz(300, 152, cbShown) == .bar)
+    check("바 아래 3pt를 넘으면 페이지", cz(300, 154, cbShown) == .page)
+    check("메뉴 막대, 창 옆과 아래는 창 밖", cz(300, 10, cbShown) == .outside && cz(1600, 60, cbShown) == .outside && cz(300, 1040, cbShown) == .outside)
+    var cd = ChromeBar.Decider()
+    func cs(_ zn: ChromeBar.Zone, _ t: TimeInterval, speed: CGFloat = 0, shown sh: Bool = false, ours o: Bool = false, buttons b: Bool = false) -> ChromeBar.Action {
+        cd.step(zn, now: t, speed: speed, shown: sh, ours: o, buttons: b)
+    }
+    check("위쪽에서 느려지면 바로 펼친다", cs(.top, 0, speed: 100) == .none && cs(.top, 0.016, speed: 100) == .show)
+    cd.reset()
+    check("빠르게 스쳐 지나가면 펼치지 않는다", cs(.top, 1, speed: 1500) == .none && cs(.top, 1.05, speed: 1500) == .none
+          && cs(.outside, 1.07) == .none && cs(.page, 1.2) == .none)
+    cd.reset()
+    check("빠르게 와서 멈추면 바로 펼친다", cs(.top, 2, speed: 1500) == .none && cs(.top, 2.02, speed: 200) == .show)
+    cd.reset(); _ = cs(.top, 3, speed: 1500)
+    check("빠르게 움직여도 0.12초 머물면 펼친다", cs(.top, 3.1, speed: 1200) == .none && cs(.top, 3.121, speed: 1200) == .show)
+    cd.reset(); _ = cs(.top, 4, buttons: true)
+    check("버튼을 누르는 동안은 펼치지 않고, 놓으면 펼친다", cs(.top, 4.3, buttons: true) == .none && cs(.top, 4.31) == .show)
+    cd.reset()
+    check("페이지로 내려가면 0.3초 기다렸다 접는다", cs(.page, 5, shown: true, ours: true) == .none
+          && cs(.page, 5.29, shown: true, ours: true) == .none && cs(.page, 5.301, shown: true, ours: true) == .hide)
+    cd.reset(); _ = cs(.page, 6, shown: true, ours: true)
+    check("그 안에 바로 돌아오면 그대로 두고, 다시 내려가면 처음부터 잰다", cs(.bar, 6.2, shown: true, ours: true) == .none
+          && cs(.page, 6.25, shown: true, ours: true) == .none && cs(.page, 6.5, shown: true, ours: true) == .none
+          && cs(.page, 6.551, shown: true, ours: true) == .hide)
+    cd.reset(); _ = cs(.page, 7, shown: true, ours: true)
+    check("주소창 줄로 돌아와도 처음부터 잰다", cs(.top, 7.1, shown: true, ours: true) == .none
+          && cs(.page, 7.2, shown: true, ours: true) == .none && cs(.page, 7.45, shown: true, ours: true) == .none)
+    cd.reset(); _ = cs(.page, 8, shown: true, ours: true)
+    check("창 밖으로 나가면 기다리기를 멈춘다", cs(.outside, 8.1, shown: true, ours: true) == .none
+          && cs(.outside, 9, shown: true, ours: true) == .none && cs(.page, 9.1, shown: true, ours: true) == .none)
+    cd.reset()
+    check("직접 켠 바(⇧⌘B)는 접지 않는다", cs(.page, 10, shown: true) == .none && cs(.page, 11, shown: true) == .none)
+    cd.reset(); _ = cs(.page, 12, shown: true, ours: true)
+    check("버튼을 누르는 동안은 접지 않고, 놓으면 접는다", cs(.page, 12.5, shown: true, ours: true, buttons: true) == .none
+          && cs(.page, 12.6, shown: true, ours: true) == .hide)
+    cd.reset()
+    check("펼친 채 위쪽이나 창 밖은 할 일 없음", cs(.top, 13, shown: true, ours: true) == .none && cs(.outside, 13.5, shown: true, ours: true) == .none)
+    var cdInstant = ChromeBar.Decider(); (cdInstant.minDwell, cdInstant.maxDwell, cdInstant.hoverSpeed) = ChromeBar.ShowSpeed.instant.values
+    check("펼치기 전 바로: 빨라도 닿자마자", cdInstant.step(.top, now: 0, speed: 3000, shown: false, ours: false, buttons: false) == .show)
+    var cdLong = ChromeBar.Decider(); (cdLong.minDwell, cdLong.maxDwell, cdLong.hoverSpeed) = ChromeBar.ShowSpeed.relaxed.values
+    check("펼치기 전 길게: 멈춰 있어도 0.4초", cdLong.step(.top, now: 0, speed: 0, shown: false, ours: false, buttons: false) == .none
+          && cdLong.step(.top, now: 0.3, speed: 0, shown: false, ours: false, buttons: false) == .none
+          && cdLong.step(.top, now: 0.4, speed: 0, shown: false, ours: false, buttons: false) == .show)
+    check("접기 전은 0.04초, 0.3초, 0.8초", ChromeBar.HideSpeed.allCases.map(\.delay) == [0.04, 0.3, 0.8])
+    check("기본은 펼치기 전, 접기 전 모두 짧게", ChromeBar.Decider().hideDelay == ChromeBar.HideSpeed.quick.delay
+          && ChromeBar.Decider().maxDwell == ChromeBar.ShowSpeed.quick.values.1 && ChromeBar.Decider().hoverSpeed == ChromeBar.ShowSpeed.quick.values.2)
 
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0

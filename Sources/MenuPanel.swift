@@ -283,15 +283,21 @@ struct FrostedBackdrop: View {
 
 /// 설정 창의 칸 (SettingsWindow.swift)
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case reveal, pages, general, about
+    case reveal, pages, chrome, menuBar, general, about
     var id: String { rawValue }
 }
 
 /// 패널 안에서 펼치는 세부 화면 (제어 센터에서 항목 이름을 누르면 옵션이 펼쳐지는 것과 같다)
 enum PanelDetail: Hashable {
-    case icon, reveal
+    case icon, reveal, chrome
     /// 이 세부 화면이 커져 나오는 칸
-    var tile: String { self == .icon ? "icon" : "reveal" }
+    var tile: String {
+        switch self {
+        case .icon: return "icon"
+        case .reveal: return "reveal"
+        case .chrome: return "chrome"
+        }
+    }
 }
 
 final class MenuModel: ObservableObject {
@@ -323,6 +329,10 @@ final class MenuModel: ObservableObject {
     @Published var showChip = true
     @Published var chipPlace = 0           // PageChipPlace: 0 왼쪽 아래, 1 왼쪽 위, 2 가운데 위
     @Published var workLog = true
+    @Published var chromeBar = true             // Chrome 북마크바 펼치기 (ChromeBar.swift)
+    @Published var chromeShow: Int? = 1         // 펼치기 전 [바로|짧게|길게]
+    @Published var chromeHide: Int? = 1         // 접기 전 [바로|짧게|길게]
+    @Published var chromeInstalled = true       // Chrome이 없으면 패널에 칸을 두지 않는다
     @Published var launchAtLogin = false
     @Published var settingsPane: SettingsPane = .reveal
     @Published var autoUpdate = true
@@ -352,6 +362,9 @@ final class MenuModel: ObservableObject {
         var toggleChip: () -> Void = {}
         var setChipPlace: (Int) -> Void = { _ in }
         var toggleWorkLog: () -> Void = {}
+        var toggleChromeBar: () -> Void = {}
+        var setChromeShow: (Int) -> Void = { _ in }
+        var setChromeHide: (Int) -> Void = { _ in }
         var toggleLogin: () -> Void = {}
         var setLanguage: (String) -> Void = { _ in }
         var showGuide: () -> Void = {}
@@ -454,11 +467,12 @@ struct MenuPanelView: View {
                 // 다 펼친 뒤에는 가려진 칸들이 뒤 흐림을 남기지 않게 한다
                 .environment(\.lhHaloReport, card == nil || morph < 0.999)
                 .allowsHitTesting(card == nil)
-            if detailSizes.count < 2 {
+            if detailSizes.count < 3 {
                 // 세부 화면 크기를 처음 한 번 미리 잰다 (보이지 않는다): 처음 열 때 카드가 커지는 도중에 목표가 바뀌지 않게
                 ZStack(alignment: .topLeading) {
                     menuBarDetail.fixedSize().background(sizeReader("icon"))
                     revealDetail.fixedSize().background(sizeReader("reveal"))
+                    chromeDetail.fixedSize().background(sizeReader("chrome"))
                 }
                 .hidden().allowsHitTesting(false).accessibilityHidden(true)
                 .environment(\.lhHaloReport, false)
@@ -515,10 +529,13 @@ struct MenuPanelView: View {
     @ViewBuilder private func tileFace(_ d: PanelDetail) -> some View {
         switch d {
         case .reveal:
-            pillLabel(title: L("패널 꺼내기", "Edge Peek"), note: model.enabled ? L("켬", "On") : L("끔", "Off")) { revealDisc }
+            pillLabel(title: L("패널 펼치기", "Edge Peek"), note: model.enabled ? L("켬", "On") : L("끔", "Off")) { revealDisc }
                 .opacity(model.trusted ? 1 : 0.4)
         case .icon:
             pillLabel(title: L("아이콘", "Icon"), note: model.menuBarIconShown ? shownName : L("숨김", "Hidden")) { iconDiscFace }
+        case .chrome:
+            pillLabel(title: chromeTitle, note: chromeNote) { chromeDisc }
+                .opacity(model.trusted ? 1 : 0.4)
         }
     }
 
@@ -526,6 +543,7 @@ struct MenuPanelView: View {
         switch d {
         case .reveal: revealDetail
         case .icon: menuBarDetail
+        case .chrome: chromeDetail
         }
     }
 
@@ -545,6 +563,8 @@ struct MenuPanelView: View {
             if !model.trusted { permissionCard }
             // 아래 줄: Figma 페이지 검색, 아이콘
             HStack(spacing: MenuPanelView.gap) { pageModule; iconModule }
+            // Chrome 북마크바: 다른 앱을 다루는 칸이라 Figma, Layerhover 칸들 다음에 둔다
+            if model.chromeInstalled { chromeModule.frame(maxWidth: .infinity, alignment: .leading) }
             updateRow
             // 맨 아래: 작은 알약(설정) 하나. 제어 센터의 '위젯 편집' 자리. 종료는 아이콘 우클릭 메뉴에 있다
             settingsPill.frame(maxWidth: .infinity)
@@ -650,7 +670,7 @@ struct MenuPanelView: View {
     /// 2×2 오늘 작업 칸 (제어 센터의 '재생 중' 칸 자리). 누르면 작업 기록 창이 열린다 (작업 기록 칸의 이름 쪽과 같다).
     ///  바탕: 적정 근무시간(하루 8시간) 막대 — 오늘 작업한 만큼 칸 바탕이 아래에서부터 차오른다. 8시간을 넘기면 주황으로 가득 찬다.
     ///  위: 오늘 Figma에서 작업한 시간을 크게 (건강, 스크린 타임처럼 숫자는 크게, 단위는 작게).
-    ///  아래 한 줄: 쉬지 않고 이어서 일한 시간. 50분을 넘기면 주황 '쉬어 갈 때예요', 8시간을 넘기면 주황 '오늘은 충분해요'.
+    ///  아래 한 줄: 쉬지 않고 이어서 일한 시간. 50분을 넘기면 주황 '쉬어 갈 때예요', 8시간을 넘기면 주황 '마무리할 때예요'.
     ///  이어서 일한 게 1분도 안 됐으면 비운다. 작업 기록을 끄면 그때까지 센 시간을 흐리게 두고 '기록 꺼짐'.
     private var statusModule: some View {
         let logging = model.workLog
@@ -658,7 +678,7 @@ struct MenuPanelView: View {
         let over = logging && model.todayActive >= Cheer.workDay
         let note: (text: String, warn: Bool)? =
             !logging ? (L("기록 꺼짐", "Not recording"), false)
-            : over ? (L("오늘은 충분해요", "Enough for today"), true)
+            : over ? (L("마무리할 때예요", "Time to wrap up"), true)
             : needsBreak ? (L("쉬어 갈 때예요", "Time for a break"), true)
             : streaking ? (L("쉬지 않고 \(streakMinutes)분", "\(streakMinutes) min nonstop"), false) : nil
         return Button(action: model.actions.showSummary) {
@@ -689,11 +709,11 @@ struct MenuPanelView: View {
                              L("적정 근무시간 8시간 중 \(Int(min(1, model.todayActive / Cheer.workDay) * 100))%",
                                "\(Int(min(1, model.todayActive / Cheer.workDay) * 100))% of an 8-hour day"),
                              !logging ? L("기록 꺼짐", "Not recording")
-                             : over ? L("오늘은 충분해요", "Enough for today")
+                             : over ? L("마무리할 때예요", "Time to wrap up")
                              : needsBreak ? L("쉬지 않고 \(Cheer.duration(model.streak)), 쉬어 갈 때예요", "\(Cheer.duration(model.streak)) without a break, time for a break")
                              : streaking ? L("쉬지 않고 \(streakMinutes)분", "\(streakMinutes) min without a break") : nil]
                             .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint(L("작업 기록 창을 열어요", "Opens the activity window"))
+        .accessibilityHint(L("작업 시간 창을 열어요", "Opens the work time window"))
     }
 
     /// 적정 근무시간 막대: 칸 바탕 자체가 막대다. 제어 센터의 큰 밝기, 소리 막대처럼 아래에서부터 차오르고, 칸 모양으로 잘린다.
@@ -730,8 +750,8 @@ struct MenuPanelView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("손쉬운 사용 권한을 켜 주세요", "Turn on Accessibility permission"))
                     .font(.system(size: 13, weight: .bold)).foregroundStyle(titleStyle)
-                Text(L("Figma 패널을 대신 접고 펼치는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
-                       "Used only to fold and reveal Figma's panels. Layerhover restarts itself once it's on."))
+                Text(L("Figma 패널과 Chrome 북마크바를 대신 접고 펼치는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
+                       "Used only to fold and reveal Figma's panels and Chrome's bookmarks bar. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(noteStyle).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
             Button(action: model.actions.openAccessibility) {
@@ -750,12 +770,12 @@ struct MenuPanelView: View {
         let canGo = model.trusted && model.figmaRunning
         return Button(action: model.actions.openPalette) {
             // 다른 앱을 보다가 Figma의 원하는 페이지로 바로 들어가는 단추 (Figma를 앞으로 가져온 뒤 페이지 검색 창을 연다)
-            pillLabel(title: "Figma", note: L("페이지 검색", "Find page")) { symbolDisc("doc.text.magnifyingglass") }
+            pillLabel(title: L("페이지 찾기", "Find Page"), note: "Figma") { symbolDisc("doc.text.magnifyingglass") }
                 .opacity(canGo ? 1 : 0.4)
         }
         .buttonStyle(GlassKeyStyle(shape: pill))
         .disabled(!canGo)
-        .accessibilityLabel(L("Figma 페이지 검색", "Find a Figma page"))
+        .accessibilityLabel(L("Figma 페이지 찾기", "Find a Figma page"))
     }
 
     /// 2×1 아이콘: 동그라미 = 메뉴 막대 아이콘 보이기, 숨기기 (숨겨도 패널 꺼내기, 작업 기록은 그대로 돈다.
@@ -790,7 +810,7 @@ struct MenuPanelView: View {
     /// 이름 쪽 = 자세히 (속도, 꺼내는 곳). 권한이 없으면 누를 수 없으니 Figma 칸처럼 흐리게.
     private var revealModule: some View {
         let on = model.enabled
-        return splitTile(id: "reveal", title: L("패널 꺼내기", "Edge Peek"), note: on ? L("켬", "On") : L("끔", "Off"),
+        return splitTile(id: "reveal", title: L("패널 펼치기", "Edge Peek"), note: on ? L("켬", "On") : L("끔", "Off"),
                          isOn: on, dimmed: !model.trusted,
                          toggle: model.actions.toggleEnabled, open: { openDetail(.reveal) }) { revealDisc }
         .disabled(!model.trusted)
@@ -806,10 +826,28 @@ struct MenuPanelView: View {
     /// 2×1 작업 기록: 동그라미 = 기록 켜고 끄기 (채워지면 기록 중), 이름 쪽 = 자세히 (이번 주 작업 기록 창 — 패널에 담기엔 커서 창으로 연다)
     private var activityModule: some View {
         let on = model.workLog
-        return splitTile(id: "log", title: L("작업 기록", "Activity"), note: on ? L("기록 중", "On") : L("끔", "Off"),
+        return splitTile(id: "log", title: L("작업 시간", "Work Time"), note: on ? L("기록 중", "Recording") : L("끔", "Off"),
                          isOn: on, toggle: model.actions.toggleWorkLog, open: model.actions.showSummary) {
             symbolDisc("chart.bar.xaxis", on: on, slashed: !on)
         }
+    }
+
+    /// 2×1 북마크바: 동그라미 = Chrome 북마크바 펼치기 켜고 끄기, 이름 쪽 = 자세히 (기다리는 시간).
+    /// 아래 줄은 켜져 있으면 다루는 앱(Chrome), 꺼져 있으면 '끔'. 권한이 없으면 누를 수 없으니 흐리게.
+    private var chromeModule: some View {
+        splitTile(id: "chrome", title: chromeTitle, note: chromeNote, isOn: model.chromeBar, dimmed: !model.trusted,
+                  toggle: model.actions.toggleChromeBar, open: { openDetail(.chrome) }) { chromeDisc }
+        .disabled(!model.trusted)
+    }
+
+    private var chromeTitle: String { L("북마크바", "Bookmarks") }
+    private var chromeNote: String { model.chromeBar ? "Chrome" : L("끔", "Off") }
+
+    private var chromeDisc: some View {
+        let on = model.chromeBar
+        return Circle().fill(discFill(on))
+            .overlay(Image(systemName: "bookmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(glyphColor(on))
+                .offSlash(!on, length: 21, angle: 39))
     }
 
     /// 맨 아래 작은 알약: 설정
@@ -844,13 +882,13 @@ struct MenuPanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             detailHeader(L("메뉴 막대 아이콘", "Menu Bar Icon"))
             detailDivider
-            sectionLabel(L("아이콘", "Icon"))
+            sectionLabel(L("그림", "Picture"))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
                 ForEach(model.marks) { m in iconDisc(m) }
             }
             .padding(.bottom, 4)
             detailDivider
-            sectionLabel(L("날씨", "Weather"))
+            sectionLabel(L("그림 대신 날씨", "Weather instead"))
             weatherRow(temp: false)
             weatherRow(temp: true)
             if model.weatherMode > 0 && model.weatherDenied {
@@ -858,7 +896,7 @@ struct MenuPanelView: View {
                     Text(model.weatherStatus).foregroundStyle(noteStyle)
                     Spacer(minLength: 4)
                     Button(action: model.actions.openLocationSettings) {
-                        Text(L("위치 설정 열기…", "Open Settings…")).foregroundStyle(LH.accent).contentShape(Rectangle())
+                        Text(L("시스템 설정 열기…", "Open System Settings…")).foregroundStyle(LH.accent).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -870,37 +908,67 @@ struct MenuPanelView: View {
         .frame(width: MenuPanelView.detailWidth, alignment: .leading)
     }
 
-    // MARK: 펼친 화면: 패널 꺼내기 (제어 센터 Wi‑Fi 세부 화면과 같은 짜임: 제목 줄에 켜고 끄기, 아래에 옵션, 맨 아래 설정…)
+    // MARK: 펼친 화면: 패널 펼치기 (제어 센터 Wi‑Fi 세부 화면과 같은 짜임: 제목 줄에 켜고 끄기, 아래에 옵션, 맨 아래 설정…)
 
     private var revealDetail: some View {
-        let speeds = [L("바로", "Instant"), L("보통", "Normal"), L("느긋하게", "Relaxed")]
+        let speeds = [L("바로", "Instant"), L("짧게", "Short"), L("길게", "Long")]
         let onOff = [L("켬", "On"), L("끔", "Off")]
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                detailHeader(L("패널 꺼내기", "Edge Peek"))
-                LHSegmented(options: onOff, selection: model.enabled ? 0 : 1, label: L("패널 꺼내기", "Edge Peek"), height: 24, fontSize: 12) { i in
+                detailHeader(L("패널 펼치기", "Edge Peek"))
+                LHSegmented(options: onOff, selection: model.enabled ? 0 : 1, label: L("패널 펼치기", "Edge Peek"), height: 24, fontSize: 12) { i in
                     if (i == 0) != model.enabled { model.actions.toggleEnabled() }
                 }
                 .frame(width: 96)
             }
             detailDivider
-            sectionLabel(L("속도", "Speed"))
-            choiceRow(L("꺼낼 때", "Reveal"), options: speeds, selection: model.reveal, width: 186, action: model.actions.setReveal)
-            choiceRow(L("넣을 때", "Fold away"), options: speeds, selection: model.collapse, width: 186, action: model.actions.setCollapse)
-            detailDivider
-            sectionLabel(L("꺼내는 곳", "Where"))
-            choiceRow(L("오른쪽 끝에서 속성 패널", "Properties at the right edge"), options: onOff, selection: model.rightEdge ? 0 : 1, width: 96) { i in
-                if (i == 0) != model.rightEdge { model.actions.toggleRightEdge() }
-            }
-            choiceRow(L("선택하면 꺼내기", "Reveal on select"), options: onOff, selection: model.openOnSelect ? 0 : 1, width: 96) { i in
-                if (i == 0) != model.openOnSelect { model.actions.toggleOpenOnSelect() }
-            }
-            choiceRow(L("새 파일은 패널을 접고 시작", "Start new files minimized"), options: onOff, selection: model.minimizeByDefault ? 0 : 1, width: 96) { i in
+            // 기본 상태는 켜고 끄기 바로 아래 (설정 창과 같은 순서): 새 파일을 열 때, 5분 넘게 비웠다 돌아올 때 접는다
+            choiceRow(L("파일 열거나 쉬면 접기", "Collapse on open or break"), options: onOff, selection: model.minimizeByDefault ? 0 : 1, width: 96) { i in
                 if (i == 0) != model.minimizeByDefault { model.actions.toggleMinimize() }
             }
             detailDivider
-            linkRow(L("패널 꺼내기 설정…", "Edge Peek Settings…")) {
+            sectionLabel(L("기다리는 시간", "Delay"))
+            choiceRow(L("펼치기 전", "Expand"), options: speeds, selection: model.reveal, width: 186, action: model.actions.setReveal)
+            choiceRow(L("접기 전", "Collapse"), options: speeds, selection: model.collapse, width: 186, action: model.actions.setCollapse)
+            detailDivider
+            sectionLabel(L("펼치는 방법", "Ways to expand"))
+            choiceRow(L("오른쪽 끝에서도 펼치기", "Right edge too"), options: onOff, selection: model.rightEdge ? 0 : 1, width: 96) { i in
+                if (i == 0) != model.rightEdge { model.actions.toggleRightEdge() }
+            }
+            choiceRow(L("레이어 선택하면 펼치기", "Expand on layer selection"), options: onOff, selection: model.openOnSelect ? 0 : 1, width: 96) { i in
+                if (i == 0) != model.openOnSelect { model.actions.toggleOpenOnSelect() }
+            }
+            detailDivider
+            linkRow(L("패널 펼치기 설정…", "Edge Peek Settings…")) {
                 model.settingsPane = .reveal
+                model.actions.showSettings()
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+        .frame(width: MenuPanelView.detailWidth, alignment: .leading)
+    }
+
+    // MARK: 펼친 화면: 북마크바 (패널 펼치기와 같은 짜임: 제목 줄에 켜고 끄기, 기다리는 시간, 맨 아래 설정…)
+
+    private var chromeDetail: some View {
+        let speeds = [L("바로", "Instant"), L("짧게", "Short"), L("길게", "Long")]
+        let onOff = [L("켬", "On"), L("끔", "Off")]
+        let title = L("Chrome 북마크바", "Bookmarks Bar")
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                detailHeader(title)
+                LHSegmented(options: onOff, selection: model.chromeBar ? 0 : 1, label: title, height: 24, fontSize: 12) { i in
+                    if (i == 0) != model.chromeBar { model.actions.toggleChromeBar() }
+                }
+                .frame(width: 96)
+            }
+            detailDivider
+            sectionLabel(L("기다리는 시간", "Delay"))
+            choiceRow(L("펼치기 전", "Show"), options: speeds, selection: model.chromeShow, width: 186, action: model.actions.setChromeShow)
+            choiceRow(L("접기 전", "Hide"), options: speeds, selection: model.chromeHide, width: 186, action: model.actions.setChromeHide)
+            detailDivider
+            linkRow(L("북마크바 설정…", "Bookmarks Bar Settings…")) {
+                model.settingsPane = .chrome
                 model.actions.showSettings()
             }
         }
@@ -991,7 +1059,7 @@ struct MenuPanelView: View {
                     MarkImage(id: MarkLibrary.weatherID, playing: hovered || model.motionBlocked == nil, size: 16, color: glyphNSColor(selected))
                 }
                 .frame(width: 26, height: 26)
-                Text(temp ? L("날씨와 온도", "Weather and temperature") : L("날씨", "Weather"))
+                Text(temp ? L("날씨와 온도", "Weather and temperature") : L("날씨만", "Weather"))
                     .font(.system(size: 13)).foregroundStyle(titleStyle)
                 Spacer(minLength: 4)
                 // 메뉴 막대에 붙는 모양: 온도 줄은 예시 온도
@@ -1006,7 +1074,7 @@ struct MenuPanelView: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in if inside { hoveredRow = id } else if hoveredRow == id { hoveredRow = nil } }
-        .accessibilityLabel(temp ? L("날씨와 온도", "Weather and temperature") : L("날씨", "Weather"))
+        .accessibilityLabel(temp ? L("날씨와 온도", "Weather and temperature") : L("날씨만", "Weather"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -1122,8 +1190,8 @@ struct WelcomeView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Layerhover").font(.system(size: 22, weight: .bold))
-                Text(L("Figma 패널은 접어 두고, 필요할 때만 화면 끝에서 꺼내 보세요.",
-                       "Keep Figma's panels folded away. Bring them out from the screen edge only when you need them."))
+                Text(L("Figma 패널은 접어 두고, 필요할 때만 화면 끝에서 펼쳐 보세요.",
+                       "Keep Figma's panels collapsed. Expand them from the screen edge only when you need them."))
                     .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 20)
@@ -1131,9 +1199,9 @@ struct WelcomeView: View {
             permissionCard.padding(.top, 16)
 
             VStack(alignment: .leading, spacing: 12) {
-                tip("cursorarrow.motionlines", L("패널 꺼내기", "Edge Peek"),
-                    L("화면 왼쪽 끝에 마우스를 대면 나오고, 벗어나면 다시 들어가요.", "Push the pointer against the left edge. Move off the panel and it folds away."), nil)
-                tip("doc.text.magnifyingglass", L("페이지 이동", "Pages"),
+                tip("cursorarrow.motionlines", L("패널 펼치기", "Edge Peek"),
+                    L("화면 왼쪽 끝에 마우스를 대면 펼쳐지고, 벗어나면 다시 접혀요.", "Push the pointer against the left edge. Move off the panel and it collapses."), nil)
+                tip("doc.text.magnifyingglass", L("페이지 찾기", "Find Page"),
                     L("왼쪽 아래 페이지 이름을 눌러 이름으로 찾아 이동해요.", "Click the page name at the bottom left to find a page by name."), nil)
                 tip("arrow.left.arrow.right", L("앞뒤 페이지", "Back and forward"),
                     L("페이지 이름 옆 ‹ › 로 방금 보던 페이지를 오가요.", "Use ‹ › next to the page name to hop between recent pages."), nil)
@@ -1172,8 +1240,8 @@ struct WelcomeView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(model.trusted
                      ? L("Figma로 가서 마우스를 화면 왼쪽 끝에 대 보세요.", "Switch to Figma and push the pointer against the left edge.")
-                     : L("Figma의 접기와 펼치기 버튼을 대신 누르는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
-                         "Used only to press Figma's minimize and expand buttons. Layerhover restarts itself once it's on."))
+                     : L("Figma의 접기와 펼치기 버튼, Chrome의 북마크바 메뉴를 대신 누르는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
+                         "Used only to press Figma's minimize and expand buttons and Chrome's bookmarks bar menu. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !model.trusted {
                     Button(action: openSettings) {

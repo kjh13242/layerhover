@@ -8,24 +8,30 @@ import SwiftUI
 extension SettingsPane {
     var title: String {
         switch self {
-        case .reveal: return L("패널 꺼내기", "Edge Peek")
-        case .pages: return L("페이지 이동", "Pages")
+        case .reveal: return L("패널 펼치기", "Edge Peek")
+        case .pages: return L("페이지", "Pages")
+        case .chrome: return L("북마크바", "Bookmarks Bar")
+        case .menuBar: return L("메뉴 막대", "Menu Bar")
         case .general: return L("일반", "General")
         case .about: return L("정보", "About")
         }
     }
     var subtitle: String {
         switch self {
-        case .reveal: return L("Figma 화면 끝에 마우스를 대면 접어 둔 패널이 나와요.", "Push the pointer against Figma's edge to bring hidden panels out.")
+        case .reveal: return L("Figma 화면 끝에 마우스를 대면 접어 둔 패널이 펼쳐져요.", "Push the pointer against Figma's edge to expand collapsed panels.")
         case .pages: return L("패널을 열지 않고도 페이지를 찾고 오가요.", "Find and switch pages without opening the panel.")
-        case .general: return L("시작, 메뉴 막대, 작업 기록을 정해요.", "Startup, menu bar and activity log.")
-        case .about: return L("버전과 업데이트, 권한, 사용법과 진단 기록.", "Version, updates, permissions, help and diagnostics.")
+        case .chrome: return L("Chrome 주소창 위에 마우스를 올리면 북마크바가 펼쳐져요.", "Hover over Chrome's address bar to show the bookmarks bar.")
+        case .menuBar: return L("메뉴 막대에 보일 아이콘이나 날씨를 정해요.", "The icon or weather shown in the menu bar.")
+        case .general: return L("시작, 작업 시간, 언어를 정해요.", "Startup, work time and language.")
+        case .about: return L("버전과 업데이트, 권한, 사용법과 진단 파일.", "Version, updates, permissions, help and diagnostics.")
         }
     }
     var symbol: String {
         switch self {
         case .reveal: return "sidebar.left"
         case .pages: return "doc.text.magnifyingglass"
+        case .chrome: return "bookmark"
+        case .menuBar: return "menubar.rectangle"
         case .general: return "gearshape"
         case .about: return "info.circle"
         }
@@ -34,6 +40,8 @@ extension SettingsPane {
         switch self {
         case .reveal: return LH.accent
         case .pages: return Color(red: 1.0, green: 0.58, blue: 0.0)
+        case .chrome: return Color(red: 0.96, green: 0.26, blue: 0.3)
+        case .menuBar: return Color(red: 0.2, green: 0.72, blue: 0.5)
         case .general: return Color(white: 0.55)
         case .about: return Color(red: 0.45, green: 0.42, blue: 0.95)
         }
@@ -96,26 +104,39 @@ struct CardDivider: View {
     var body: some View { Rectangle().fill(SettingsStyle.cardBorder).frame(height: 1) }
 }
 
-/// 설정 한 줄: 왼쪽에 이름과 하는 일, 오른쪽에 조절하는 것
+/// 설정 한 줄: 왼쪽에 이름(과 지금 상태), 오른쪽에 조절하는 것
 struct SettingRow<Trailing: View>: View {
     let title: String
-    var note: String? = nil
+    var note: String? = nil         // 코드에 남겨 두는 설명. 화면에는 보이지 않는다
+    var status: String? = nil       // 지금 상태 한 줄 (설명이 아니라 결과: "최신 버전이에요")
     var warning: String? = nil
+    var warningLink: (title: String, action: () -> Void)? = nil   // 경고 바로 옆에서 고치러 가는 곳
     @ViewBuilder let trailing: Trailing
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                // 설명은 쓰지 않는다 — 이름과 조절하는 것만 보인다 (마우스를 올려도 설명을 띄우지 않는다)
-                Text(title).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    // 설명은 쓰지 않는다 — 이름과 조절하는 것, 그리고 상태만 보인다 (마우스를 올려도 설명을 띄우지 않는다)
+                    Text(title).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                    if let status, !status.isEmpty {
+                        Text(status).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
+            .frame(minHeight: 32)
+            // 경고는 줄 전체 폭으로 아래에 둔다: 오른쪽 조절이 넓은 줄(날씨)에서도 한 줄로 읽히게
+            if let warning {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    if let link = warningLink {
+                        Button(link.title, action: link.action).buttonStyle(.plain).foregroundStyle(LH.accent)
+                    }
+                }
+                .font(.system(size: 11))
+            }
         }
-        .frame(minHeight: 32)
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
     }
@@ -214,7 +235,7 @@ struct SpeedPreview: View {
         .frame(height: 72)
         .background(GlassFill(radius: 8, lift: 0.6))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .accessibilityLabel(L("꺼내고 넣는 속도 미리보기", "Preview of reveal and fold speed"))
+        .accessibilityLabel(L("펼치기 전과 접기 전 기다리는 시간 미리보기", "Preview of the expand and collapse delay"))
     }
 }
 
@@ -277,14 +298,14 @@ struct EdgePicker: View {
     @State private var hoverRight = false
     var body: some View {
         HStack(spacing: 0) {
-            edge(on: true, side: .leading, title: L("레이어", "Layers"), enabled: false)
+            edge(on: true, side: .leading, title: L("왼쪽 끝", "Left edge"), enabled: false)
             Spacer(minLength: 0)
             RoundedRectangle(cornerRadius: 3).fill(Color.primary.opacity(0.1)).frame(width: 64, height: 40)
             Spacer(minLength: 0)
-            Button(action: toggleRight) { edge(on: right, side: .trailing, title: L("속성", "Properties"), enabled: true) }
+            Button(action: toggleRight) { edge(on: right, side: .trailing, title: L("오른쪽 끝", "Right edge"), enabled: true) }
                 .buttonStyle(.plain)
                 .onHover { hoverRight = $0 }
-                .accessibilityLabel(L("오른쪽 끝에서도 꺼내기", "Right edge too"))
+                .accessibilityLabel(L("오른쪽 끝에서도 펼치기", "Right edge too"))
                 .accessibilityAddTraits(right ? [.isButton, .isSelected] : .isButton)
         }
         .padding(4)
@@ -324,6 +345,43 @@ struct SettingSegments: View {
     var body: some View {
         LHSegmented(options: options, selection: selection, label: label, height: 24, fontSize: 12, action: action)
         .frame(width: 216)
+    }
+}
+
+/// 메뉴 막대 아이콘 고르기: 메뉴 패널의 아이콘 세부 화면과 같은 동그라미 단추. 고른 것만 채운 동그라미,
+/// 마우스를 올리면 옅은 동그라미. 날씨를 켜 두면 메뉴 막대에는 날씨가 보이므로 흐리게 두고, 고르면 날씨를 끈다 (selectMark).
+/// 움직임은 마우스를 올린 것만 돌린다 (창을 열어 둔 동안 48개가 함께 돌지 않게).
+struct MarkPicker: View {
+    let marks: [MarkInfo]
+    let selected: String?           // 날씨를 켜 두었으면 nil
+    let select: (String) -> Void
+    @State private var hovered: String?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 34, maximum: 34), spacing: 0)], alignment: .leading, spacing: 4) {
+            ForEach(marks) { disc($0) }
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func disc(_ m: MarkInfo) -> some View {
+        let on = m.id == selected, hover = hovered == m.id
+        return Button { select(m.id) } label: {
+            ZStack {
+                if on { Circle().fill(scheme == .dark ? Color.white : LH.accent) }
+                else if hover { Circle().fill(LH.fill(scheme == .dark ? 0.14 : 0.08)) }
+                MarkImage(id: m.id, playing: hover, size: 20,
+                          color: on ? (scheme == .dark ? NSColor(red: 0.05, green: 0.6, blue: 1.0, alpha: 1) : .white) : .labelColor)
+                    .opacity(selected == nil && !hover ? 0.55 : 1)
+            }
+            .frame(width: 34, height: 34)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in if inside { hovered = m.id } else if hovered == m.id { hovered = nil } }
+        .accessibilityLabel(m.name)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -466,59 +524,139 @@ struct SettingsView: View {
         switch model.settingsPane {
         case .reveal: revealPane
         case .pages: pagesPane
+        case .chrome: chromePane
+        case .menuBar: menuBarPane
         case .general: generalPane
         case .about: aboutPane
         }
     }
 
-    private var speeds: [String] { [L("바로", "Instant"), L("보통", "Normal"), L("느긋하게", "Relaxed")] }
+    private var speeds: [String] { [L("바로", "Instant"), L("짧게", "Short"), L("길게", "Long")] }
 
     private var revealPane: some View {
         Group {
-            SettingsCard(title: L("속도", "Speed"),
-                         footnote: L("느긋하게 두면 마우스가 화면 끝을 스치기만 할 때는 패널이 나오지 않아요.",
-                                     "Relaxed keeps panels shut when the pointer only brushes past the edge.")) {
+            // 맨 위는 켜고 끄기와 기본 상태 (시스템 설정의 Wi‑Fi, Bluetooth 처럼 칸 이름과 같은 스위치가 먼저 온다).
+            // 꺼 두면 아래 설정은 아무 일도 하지 않으니 흐리게 둔다 (페이지 버튼을 끄면 위치 그림이 흐려지는 것과 같다).
+            SettingsCard {
+                SettingRow(title: L("패널 펼치기", "Edge Peek"),
+                           warning: model.trusted ? nil : L("손쉬운 사용 권한이 필요해요", "Needs Accessibility permission"),
+                           warningLink: (L("시스템 설정 열기…", "Open System Settings…"), model.actions.openAccessibility)) {
+                    SettingSwitch(isOn: model.enabled, label: L("패널 펼치기", "Edge Peek"), action: model.actions.toggleEnabled)
+                        .disabled(!model.trusted)
+                }
+                CardDivider()
+                SettingRow(title: L("파일 열거나 쉬면 접기", "Collapse on open or break"),
+                           note: L("새 파일을 열 때, 5분 넘게 비웠다 돌아올 때 패널을 접어요", "Minimizes panels when you open a file or come back after 5 minutes away")) {
+                    SettingSwitch(isOn: model.minimizeByDefault, label: L("파일 열거나 쉬면 접기", "Collapse on open or break"), action: model.actions.toggleMinimize)
+                }
+                .dependsOn(model.enabled)
+            }
+            revealDetails.dependsOn(model.enabled)
+        }
+    }
+
+    private var revealDetails: some View {
+        Group {
+            SettingsCard(title: L("기다리는 시간", "Delay"),
+                         footnote: L("길게 두면 마우스가 화면 끝을 스치기만 할 때는 패널이 펼쳐지지 않아요.",
+                                     "Long keeps panels collapsed when the pointer only brushes past the edge.")) {
                 SpeedPreview(reveal: model.reveal, collapse: model.collapse, still: rendering).padding(.vertical, 12)
                 CardDivider()
-                SettingRow(title: L("꺼낼 때", "Reveal"),
-                           note: [L("화면 끝에 닿자마자 꺼내요", "Opens the moment the pointer touches the edge"),
-                                  L("끝에 0.06초 머물면 꺼내요", "Opens after 0.06 s at the edge"),
-                                  L("끝에 0.3초 머물면 꺼내요", "Opens after 0.3 s at the edge")][model.reveal ?? 1]) {
-                    SettingSegments(options: speeds, selection: model.reveal, label: L("꺼낼 때", "Reveal"), action: model.actions.setReveal)
+                SettingRow(title: L("펼치기 전", "Expand"),
+                           note: [L("화면 끝에 닿자마자 펼쳐요", "Expands the moment the pointer touches the edge"),
+                                  L("끝에 0.06초 머물면 펼쳐요", "Expands after 0.06 s at the edge"),
+                                  L("끝에 0.3초 머물면 펼쳐요", "Expands after 0.3 s at the edge")][model.reveal ?? 1]) {
+                    SettingSegments(options: speeds, selection: model.reveal, label: L("펼치기 전", "Expand"), action: model.actions.setReveal)
                 }
                 CardDivider()
-                SettingRow(title: L("넣을 때", "Fold away"),
-                           note: [L("패널을 벗어나는 즉시 넣어요", "Folds as soon as the pointer leaves"),
-                                  L("벗어나고 0.12초 뒤 넣어요", "Folds 0.12 s after the pointer leaves"),
-                                  L("벗어나고 0.4초 뒤 넣어요", "Folds 0.4 s after the pointer leaves")][model.collapse ?? 1]) {
-                    SettingSegments(options: speeds, selection: model.collapse, label: L("넣을 때", "Fold away"), action: model.actions.setCollapse)
+                SettingRow(title: L("접기 전", "Collapse"),
+                           note: [L("패널을 벗어나는 즉시 접어요", "Collapses as soon as the pointer leaves"),
+                                  L("벗어나고 0.12초 뒤 접어요", "Collapses 0.12 s after the pointer leaves"),
+                                  L("벗어나고 0.4초 뒤 접어요", "Collapses 0.4 s after the pointer leaves")][model.collapse ?? 1]) {
+                    SettingSegments(options: speeds, selection: model.collapse, label: L("접기 전", "Collapse"), action: model.actions.setCollapse)
                 }
             }
-            SettingsCard(title: L("꺼내는 곳", "Where")) {
+            SettingsCard(title: L("펼치는 방법", "Ways to expand")) {
                 EdgePicker(right: model.rightEdge, toggleRight: model.actions.toggleRightEdge)
                 CardDivider()
-                SettingRow(title: L("선택하면 꺼내기", "Reveal on select"),
-                           note: L("캔버스에서 고르면 양쪽 패널이 나오고, 선택을 풀면 들어가요", "Selecting on the canvas brings both panels out; deselecting puts them away")) {
-                    SettingSwitch(isOn: model.openOnSelect, label: L("선택하면 꺼내기", "Reveal on select"), action: model.actions.toggleOpenOnSelect)
-                }
-                CardDivider()
-                SettingRow(title: L("새 파일은 패널을 접고 시작", "Start new files minimized"),
-                           note: L("처음 여는 파일을 최소화 모드(⇧⌘\\)로 열어요", "Files you open for the first time start in Minimize UI (⇧⌘\\)")) {
-                    SettingSwitch(isOn: model.minimizeByDefault, label: L("새 파일은 패널을 접고 시작", "Start new files minimized"), action: model.actions.toggleMinimize)
+                SettingRow(title: L("레이어 선택하면 펼치기", "Expand on layer selection"),
+                           note: L("캔버스에서 고르면 양쪽 패널이 펼쳐지고, 선택을 풀면 접혀요", "Selecting on the canvas expands both panels; deselecting collapses them")) {
+                    SettingSwitch(isOn: model.openOnSelect, label: L("레이어 선택하면 펼치기", "Expand on layer selection"), action: model.actions.toggleOpenOnSelect)
                 }
             }
         }
     }
 
+    /// 북마크바: 메뉴 패널의 '북마크바' 칸과 같은 것을 정한다. 꺼 두면 기다리는 시간은 아무 일도 하지 않으니 흐리게 둔다.
+    private var chromePane: some View {
+        Group {
+            SettingsCard {
+                SettingRow(title: L("마우스를 올리면 펼치기", "Show on hover"),
+                           note: L("평소엔 숨겨 두고, 탭이나 주소창 줄에 올리면 펼치고, 페이지로 내려가면 다시 접어요. 켤 때 항상 표시였으면 끌 때 되돌려요",
+                                   "Hidden until you hover over the tabs or address bar; hides again on the page. A pinned bar comes back when you turn this off"),
+                           warning: model.trusted ? nil : L("손쉬운 사용 권한이 필요해요", "Needs Accessibility permission"),
+                           warningLink: (L("시스템 설정 열기…", "Open System Settings…"), model.actions.openAccessibility)) {
+                    SettingSwitch(isOn: model.chromeBar, label: L("마우스를 올리면 펼치기", "Show on hover"), action: model.actions.toggleChromeBar)
+                        .disabled(!model.trusted)
+                }
+            }
+            SettingsCard(title: L("기다리는 시간", "Delay")) {
+                SettingRow(title: L("펼치기 전", "Show"),
+                           note: [L("탭이나 주소창 줄에 닿자마자 펼쳐요", "Shows the moment the pointer reaches the tabs or address bar"),
+                                  L("마우스가 멈추거나 0.12초 머물면 펼쳐요", "Shows when the pointer slows down or stays 0.12 s"),
+                                  L("0.4초 머물면 펼쳐요", "Shows after 0.4 s")][model.chromeShow ?? 1]) {
+                    SettingSegments(options: speeds, selection: model.chromeShow, label: L("펼치기 전", "Show"), action: model.actions.setChromeShow)
+                }
+                CardDivider()
+                SettingRow(title: L("접기 전", "Hide"),
+                           note: [L("페이지로 내려가자마자 접어요", "Hides as soon as the pointer moves down to the page"),
+                                  L("페이지로 내려가고 0.3초 뒤 접어요", "Hides 0.3 s after the pointer moves down to the page"),
+                                  L("페이지로 내려가고 0.8초 뒤 접어요", "Hides 0.8 s after the pointer moves down to the page")][model.chromeHide ?? 1]) {
+                    SettingSegments(options: speeds, selection: model.chromeHide, label: L("접기 전", "Hide"), action: model.actions.setChromeHide)
+                }
+            }
+            .dependsOn(model.chromeBar)
+        }
+    }
+
     private var pagesPane: some View {
         Group {
-            SettingsCard(title: L("찾기와 이동", "Find and switch")) {
+            SettingsCard(title: L("Figma 창", "Figma window")) {
                 SettingRow(title: L("페이지 버튼", "Page button"),
                            note: L("Figma 왼쪽 아래에 지금 페이지 이름과 ‹ › 버튼을 띄워요", "Shows the current page and ‹ › at Figma's bottom left")) {
                     SettingSwitch(isOn: model.showChip, label: L("페이지 버튼", "Page button"), action: model.actions.toggleChip)
                 }
                 ChipPlacePicker(selection: model.chipPlace, enabled: model.showChip, action: model.actions.setChipPlace)
             }
+        }
+    }
+
+    /// 메뉴 막대: 메뉴 패널의 '아이콘' 칸과 같은 것을 정한다 (보이기, 그림 고르기, 그림 대신 날씨).
+    /// 아이콘을 숨기면 아래 것은 메뉴 막대에 보이지 않으니 흐리게 둔다.
+    private var menuBarPane: some View {
+        let denied = model.weatherMode > 0 && model.weatherDenied
+        return Group {
+            SettingsCard {
+                SettingRow(title: L("아이콘 보이기", "Show icon"),
+                           note: L("숨겨도 Layerhover는 그대로 돌아요. 앱을 다시 열면 돌아와요", "Layerhover keeps running while hidden; open the app again to bring it back")) {
+                    SettingSwitch(isOn: model.menuBarIconShown, label: L("아이콘 보이기", "Show icon"), action: model.actions.toggleMenuBarIcon)
+                }
+            }
+            SettingsCard(title: L("그림", "Picture")) {
+                MarkPicker(marks: model.marks, selected: model.weatherMode == 0 ? model.selectedMark : nil, select: model.actions.selectMark)
+                CardDivider()
+                SettingRow(title: L("그림 대신 날씨", "Weather instead"),
+                           note: L("켜면 그림 대신 지금 날씨를 보여요", "Shows the current weather instead of the picture"),
+                           warning: denied ? model.weatherStatus : nil,
+                           warningLink: (L("시스템 설정 열기…", "Open System Settings…"), model.actions.openLocationSettings)) {
+                    LHSegmented(options: [L("끔", "Off"), L("날씨만", "Weather"), L("날씨와 온도", "Weather + °")],
+                                selection: model.weatherMode, label: L("그림 대신 날씨", "Weather instead"), height: 24, fontSize: 12) { i in
+                        if i != model.weatherMode { model.actions.setWeatherMode(i) }
+                    }
+                    .frame(width: 252)
+                }
+            }
+            .dependsOn(model.menuBarIconShown)
         }
     }
 
@@ -530,23 +668,23 @@ struct SettingsView: View {
                     SettingSwitch(isOn: model.launchAtLogin, label: L("로그인할 때 열기", "Open at login"), action: model.actions.toggleLogin)
                 }
             }
+            SettingsCard(title: L("작업 시간", "Work time")) {
+                SettingRow(title: L("작업 시간 기록", "Record work time"),
+                           note: L("Figma와 AI 앱을 쓴 시간을 이 Mac에만 저장해요", "Time in Figma and AI apps, kept on this Mac only")) {
+                    SettingSwitch(isOn: model.workLog, label: L("작업 시간 기록", "Record work time"), action: model.actions.toggleWorkLog)
+                }
+                CardDivider()
+                SettingRow(title: L("이번 주 기록", "This week"),
+                           note: L("요일별, 파일별로 모아 보고 내보낼 수 있어요", "By day and by file, with export")) {
+                    Button(L("열기…", "Open…"), action: model.actions.showSummary).controlSize(.regular)
+                }
+            }
             SettingsCard(title: L("언어", "Language")) {
                 SettingRow(title: L("화면 언어", "Interface language"),
                            note: L("바꾸면 Layerhover가 다시 시작해요", "Layerhover restarts to apply it")) {
                     SettingSegments(options: [L("자동", "Auto"), "한국어", "English"],
                                     selection: ["auto", "ko", "en"].firstIndex(of: appLanguage),
                                     label: L("화면 언어", "Interface language")) { i in model.actions.setLanguage(["auto", "ko", "en"][i]) }
-                }
-            }
-            SettingsCard(title: L("작업 기록", "Activity")) {
-                SettingRow(title: L("작업 시간 기록하기", "Record work time"),
-                           note: L("Figma와 AI 앱을 쓴 시간을 이 Mac에만 저장해요", "Time in Figma and AI apps, kept on this Mac only")) {
-                    SettingSwitch(isOn: model.workLog, label: L("작업 시간 기록하기", "Record work time"), action: model.actions.toggleWorkLog)
-                }
-                CardDivider()
-                SettingRow(title: L("이번 주 작업 기록", "This week's activity"),
-                           note: L("요일별, 파일별로 모아 보고 내보낼 수 있어요", "By day and by file, with export")) {
-                    Button(L("열기…", "Open…"), action: model.actions.showSummary).controlSize(.regular)
                 }
             }
         }
@@ -568,7 +706,7 @@ struct SettingsView: View {
                     SettingSwitch(isOn: model.autoUpdate, label: L("자동으로 업데이트", "Update automatically"), action: model.actions.toggleAutoUpdate)
                 }
                 CardDivider()
-                SettingRow(title: L("새 버전 확인", "Check for updates"), note: model.updateStatus) {
+                SettingRow(title: L("새 버전 확인", "Check for updates"), status: model.updateStatus) {
                     if model.updateVersion != nil && !model.updateBusy {
                         Button(L("설치", "Install"), action: model.actions.installUpdate).controlSize(.regular)
                     } else {
@@ -578,13 +716,14 @@ struct SettingsView: View {
             }
             SettingsCard(title: L("권한", "Permissions")) {
                 SettingRow(title: L("손쉬운 사용", "Accessibility"),
-                           note: L("Figma의 접기와 펼치기 버튼을 대신 누르는 데만 써요", "Used only to press Figma's minimize and expand buttons")) {
+                           note: L("Figma의 접기와 펼치기 버튼, Chrome의 북마크바 메뉴를 대신 누르는 데만 써요",
+                                   "Used only to press Figma's minimize and expand buttons and Chrome's bookmarks bar menu")) {
                     if model.trusted {
                         Label(L("켜져 있음", "On"), systemImage: "checkmark.circle.fill")
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                             .labelStyle(TintedIconLabel(tint: .green))
                     } else {
-                        Button(L("설정 열기…", "Open Settings…"), action: model.actions.openAccessibility).controlSize(.regular)
+                        Button(L("시스템 설정 열기…", "Open System Settings…"), action: model.actions.openAccessibility).controlSize(.regular)
                     }
                 }
             }
@@ -594,13 +733,18 @@ struct SettingsView: View {
                     Button(L("보기…", "Show…"), action: model.actions.showGuide).controlSize(.regular)
                 }
                 CardDivider()
-                SettingRow(title: L("진단 기록", "Diagnostics"),
+                SettingRow(title: L("진단 파일", "Diagnostics"),
                            note: L("문제를 알릴 때 첨부할 기록 파일을 Finder에서 보여 줘요", "Reveals the log file in Finder to attach to a bug report")) {
                     Button(L("Finder에서 보기", "Show in Finder"), action: model.actions.showLog).controlSize(.regular)
                 }
             }
         }
     }
+}
+
+extension View {
+    /// 위의 스위치가 꺼져 있으면 아무 일도 하지 않는 설정: 흐리게 두고 누를 수 없게 한다
+    func dependsOn(_ on: Bool) -> some View { opacity(on ? 1 : 0.45).disabled(!on) }
 }
 
 private struct TintedIconLabel: LabelStyle {

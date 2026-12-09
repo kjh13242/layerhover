@@ -534,6 +534,7 @@ final class Pane {
     var regionsKnown = false
     var via = OpenedVia.expandButton
     var expandRetry = 0             // 펼치기를 눌렀는데 안 펼쳐져서 다른 방법으로 다시 시도한 횟수
+    var lateExpandUntil: TimeInterval = 0   // 펼치기를 포기한 뒤 이때까지: Figma가 늦게 펼치면 Layerhover가 펼친 것으로 이어받는다
     var deselectAt: TimeInterval?    // 선택이 비었다고 처음 본 때 (잠깐 뒤 다시 보고 접는다)
     var bySelection = false         // 캔버스에서 무언가를 골라서 펼쳤다: 선택을 풀 때까지 펼쳐 둔다
     var revealTries = 0             // 펼친 뒤 선택한 레이어를 목록에 보이게 하는 일을 몇 번 더 볼지 (목록이 늦게 그려질 수 있다)
@@ -778,6 +779,8 @@ final class Engine {
     // 앱 전환, 실행, 종료 알림으로만 바꾸고, 2초에 한 번 실제 값과 맞춰 본다 (알림을 놓쳐도 곧 바로잡히게).
     private var figmaAlive = false
     private var figmaFront = false
+    private var figmaFrontAt: TimeInterval = 0          // Figma가 마지막으로 앞에 온 때
+    private var lastWork = ProcessInfo.processInfo.systemUptime   // Figma를 앞에 두고 마지막으로 무언가 한 때 (backToWork)
     private var figmaPid: pid_t = 0
     /// 시험용: LAYERHOVER_FAKE_DEAD_EXPAND=1 이면 펼치기를 누른 척만 한다 (Figma가 누르기를 무시하는 경우를 흉내 낸다).
     /// 2 면 다시 찾은 버튼도 누른 척만 해서 마지막 방법(⇧⌘\\)까지 간다. 보통 때는 0.
@@ -793,7 +796,10 @@ final class Engine {
         }
         nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             guard let self else { return }
-            if let a = figmaIn(n) { figma = a; figmaPid = a.processIdentifier; figmaAlive = true; figmaFront = true } else { figmaFront = false }
+            if let a = figmaIn(n) {
+                figma = a; figmaPid = a.processIdentifier; figmaAlive = true; figmaFront = true
+                figmaFrontAt = ProcessInfo.processInfo.systemUptime
+            } else { figmaFront = false }
         }
         nc.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
             if figmaIn(n) != nil { self?.figmaFront = false }
@@ -894,6 +900,7 @@ final class Engine {
             let alive = !f.isTerminated, front = alive && f.isActive
             if alive != figmaAlive || front != figmaFront {
                 log("figma state corrected: running=\(alive) front=\(front)")
+                if front && !figmaFront { figmaFrontAt = now }
                 figmaAlive = alive; figmaFront = front
             }
         }
@@ -938,6 +945,11 @@ final class Engine {
         if let job = pageJob { stepPageJob(job, now) }
         if now - lastWatch > pace.watch - slack { watchPages(now); lastWatch = now }
         guard enabled else { return }
+        // 자리를 비웠다 돌아왔으면 펼쳐 두고 간 패널을 접는다 (backToWork). Figma를 앞에 두고 무언가 하는 때를 작업 중으로 본다.
+        if figmaFront && anyAge < 1 {
+            if minimizeByDefault, Engine.isBack(lastWork: lastWork, now: now) { backToWork(now) }
+            lastWork = now
+        }
         // 닫혀 있는 화면의 끝만 감시한다 (펼친 화면은 이 확인에서 접기를 본다)
         let edges = panes.filter { $0.present && $0.defaultDone && !$0.autoOpened }
             .flatMap { rightEdge ? [$0.frame.minX, $0.frame.maxX] : [$0.frame.minX] }
@@ -954,6 +966,7 @@ final class Engine {
                 if minimizeByDefault { applyDefault(pane, now) } else { pane.defaultDone = true }
                 continue
             }
+            if !pane.autoOpened, pane.mode == .expanded, now < pane.lateExpandUntil { adoptLateExpand(pane, p, now) }
             if pane.autoOpened { whileOpen(pane, p, now) } else { whileClosed(pane, p, now) }
         }
     }
@@ -1197,6 +1210,61 @@ final class Engine {
         return false
     }
 
+    /// Layerhover가 펼친 것으로 이어받는다: 평소처럼 커서가 패널을 벗어나면 접는다.
+    /// keepSelection: 선택해서 펼쳤던 화면이고 아직 무언가 골라져 있으면 선택을 풀 때까지 둔다.
+    private func adopt(_ pane: Pane, _ now: TimeInterval, keepSelection: Bool) {
+        pane.autoOpened = true
+        pane.via = .expandButton
+        pane.openedAt = now
+        pane.expandRetry = 2                // 다시 누르지 않는다
+        pane.revealTries = 0
+        pane.deselectAt = nil
+        if pane.bySelection, !keepSelection || (FigmaReader.selection(in: pane.element)?.count ?? 0) == 0 { pane.bySelection = false }
+        pane.regionsKnown = false; pane.outSince = nil
+    }
+
+    /// 다시 작업을 시작할 때는 패널을 접은 채로 시작한다 (새 파일을 열 때처럼). 끝에 대서 펼치는 사람에게 지난번에 펼쳐 두고 간
+    /// 패널이 계속 펼쳐져 있으면 고장처럼 보인다. 펼쳐져 있는 패널은 Layerhover가 펼친 것으로 이어받아 커서가 패널 밖에 있으면 접는다.
+    /// 오래 뒤에 있던 Figma는 앞으로 오는 순간 패널을 스스로 펼칠 때가 있어서 (기록에서 0.4~0.9초 뒤, 그대로 몇 시간 펼친 채 남았다)
+    /// 돌아온 뒤 5초 동안 펼쳐지는 것도 이어받는다 (사용자가 직접 펼친 것이 아니면, adoptLateExpand).
+    private func backToWork(_ now: TimeInterval) {
+        var adopted = 0
+        for pane in panes where pane.present && pane.defaultDone && !pane.autoOpened && pageJob?.pane !== pane {
+            pane.lateExpandUntil = max(pane.lateExpandUntil, now + 5)
+            if pane.mode == .expanded { adopt(pane, now, keepSelection: false); adopted += 1 }
+        }
+        log("back after \(Int(now - lastWork))s, open panels adopted=\(adopted)")
+    }
+
+    /// 펼치기를 포기한 뒤, 또는 돌아온 직후에 패널이 Layerhover 없이 펼쳐졌다. 사용자가 직접 펼친 것이면 그대로 두고,
+    /// 아니면 Layerhover가 펼친 것으로 이어받아 평소처럼 커서가 패널을 벗어나면 접는다. 한 번만 판단한다.
+    private func adoptLateExpand(_ pane: Pane, _ p: CGPoint, _ now: TimeInterval) {
+        pane.lateExpandUntil = 0
+        let keyAge = Engine.keyAgeInFigma(inputAge(.keyDown), frontFor: now - figmaFrontAt)
+        if Engine.expandedByUser(pointer: p, filePill: pane.filePill, clickAge: inputAge(.leftMouseUp), keyAge: keyAge) {
+            log("expanded later: by user, left open")
+            return
+        }
+        adopt(pane, now, keepSelection: true)
+        log("expanded later: closes when the pointer leaves")
+    }
+
+    /// Layerhover 없이 펼쳐진 패널을 사용자가 직접 펼쳤는가. 방금(1초 안에) 펼치기 단추가 있는 파일 칸을 눌렀거나
+    /// Figma에 키를 쳤으면 (Minimize UI 단축키 ⇧⌘\ 일 수 있다) 사용자가 펼친 것으로 본다.
+    static func expandedByUser(pointer p: CGPoint, filePill: CGRect?, clickAge: TimeInterval, keyAge: TimeInterval) -> Bool {
+        if let pill = filePill, clickAge < 1, pill.insetBy(dx: -8, dy: -8).contains(p) { return true }
+        return keyAge < 1
+    }
+
+    /// Figma가 앞에 온 뒤에 친 키만 Figma에 친 키로 본다 (⌘Tab 처럼 Figma로 오면서 다른 앱에서 친 키는 뺀다).
+    static func keyAgeInFigma(_ keyAge: TimeInterval, frontFor: TimeInterval) -> TimeInterval {
+        keyAge < frontFor ? keyAge : .infinity
+    }
+
+    /// 다시 작업을 시작했는가: Figma에서 마지막으로 무언가 한 뒤 5분 넘게 지났다 (다른 앱에 가 있었든, 자리를 비웠든).
+    static let awayGap: TimeInterval = 300
+    static func isBack(lastWork: TimeInterval, now: TimeInterval) -> Bool { now - lastWork >= awayGap }
+
     private func whileOpen(_ pane: Pane, _ p: CGPoint, _ now: TimeInterval) {
         if pane.revealTries > 0, pageJob?.pane !== pane { revealSelection(pane) }
         guard now - pane.openedAt >= settleTime else { return }
@@ -1204,6 +1272,7 @@ final class Engine {
             let layout = FigmaReader.layout(of: pane.element)
             if layout.isExpanded {
                 storeRegions(pane, layout)
+                pane.lateExpandUntil = 0
                 log("panels: leftMaxX=\(pane.leftMaxX.map { "\(Int($0))" } ?? "-") rightMinX=\(pane.rightMinX.map { "\(Int($0))" } ?? "-")")
             } else if pane.via == .showUI, let button = layout.expandButton {
                 // UI를 다시 보이게 했더니 접힌(Minimize UI) 상태로 돌아온 경우: 마저 펼친다.
@@ -1227,7 +1296,13 @@ final class Engine {
                     return
                 }
                 // 펼쳐지지 않았거나 사용자가 바로 다시 넣은 경우
-                if now - pane.openedAt > 2.0 { pane.autoOpened = false; log("gave up: not expanded") }
+                if now - pane.openedAt > 2.0 {
+                    pane.autoOpened = false
+                    // Figma가 바쁘면 누른 것을 몇 초 뒤에 처리한다. 그때 펼쳐지면 사용자가 펼친 것처럼 보여서 다시 접지 않았다
+                    // (펼친 채 고정). 15초 안에 펼쳐지면 이어받는다 (adoptLateExpand).
+                    pane.lateExpandUntil = now + 15
+                    log("gave up: not expanded")
+                }
                 return
             }
         }
@@ -1241,14 +1316,14 @@ final class Engine {
 
         if pane.bySelection {
             pane.outSince = nil
-            // 선택을 풀었다: 0.25초 뒤 한 번 더 보고 그래도 비어 있으면 접는다 (다른 것을 바로 고르는 중이면 그대로 둔다)
-            guard let d = pane.deselectAt, now - d >= 0.25 else { return }
+            // 선택을 풀었다: 잠깐 뒤 한 번 더 보고 그래도 비어 있으면 접는다 (다른 것을 바로 고르는 중이면 그대로 둔다).
+            // 기다리는 시간은 '넣는 속도' 설정을 따른다: 바로 0초, 빠르게 0.12초, 여유 있게 0.25초.
+            guard let d = pane.deselectAt, now - d >= min(0.25, collapseDelay) else { return }
             pane.deselectAt = nil
             if let sel = FigmaReader.selection(in: pane.element), sel.count > 0 { return }
             pane.bySelection = false
-            pane.outSince = now - collapseDelay     // 패널 밖에 있으면 바로 접는다
+            pane.outSince = now - collapseDelay     // 패널 밖에 있으면 바로 접는다 (아래로 이어서 이번 확인에서 접는다)
             log("selection cleared: close panels")
-            return
         }
         guard let since = pane.outSince else {
             // 패널을 막 벗어났을 때 폭을 다시 읽는다 (사용자가 폭을 바꿨을 수 있음)
@@ -1296,7 +1371,8 @@ final class Engine {
     }
 
     private func watchSelection(_ p: CGPoint, _ now: TimeInterval) {
-        let clickAge = inputAge(.leftMouseUp), keyAge = inputAge(.keyDown)
+        // 시스템이 알려 주는 마지막 입력 시각(CGEventSource)은 0.5초쯤 늦게 갱신될 때가 많다. 클릭, 키 감시가 직접 받은 시각을 먼저 쓴다.
+        let clickAge = min(inputAge(.leftMouseUp), now - lastClickUp), keyAge = min(inputAge(.keyDown), now - lastKeyDown)
         let at = now - min(clickAge, keyAge)
         guard at > lastSelectInput + 0.001, now - at >= 0.06 else { return }
         lastSelectInput = at
@@ -1327,7 +1403,7 @@ final class Engine {
         openForSelection(pane, button, sel.count, now, "release")
     }
 
-    /// 마우스를 누르는 순간 (떼기를 기다리지 않는다). Figma는 누를 때 고르고, 접힌 화면에서는 곧바로 오른쪽에 떠 있는 작은 속성 패널을 띄운다.
+    /// 마우스를 누르는 순간 (빨리 떼면 떼기를 기다리지 않는다. 누른 채 끌면 뗄 때 펼친다). Figma는 누를 때 고르고, 접힌 화면에서는 곧바로 오른쪽에 떠 있는 작은 속성 패널을 띄운다.
     /// 떼고 나서 펼치면 그 작은 패널이 먼저 보이고 꽉 찬 패널이 뒤따라 두 번에 나오는 것처럼 보인다.
     /// 그래서 누르자마자 선택이 생기는지 0.02초 간격으로 잠깐 보고, 생기면 바로 펼친다. 펼치기가 먹히지 않으면 whileOpen 이 다시 누른다.
     func selectionPressed() {
@@ -1345,18 +1421,59 @@ final class Engine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [self] in
             guard !pane.autoOpened, pane.present else { return }
             if let sel = FigmaReader.selection(in: pane.element), sel.count > 0, sel.signature != before || tries < 7 {
-                let layout = FigmaReader.layout(of: pane.element)
-                guard layout.isMinimized, let button = layout.expandButton else { return }
-                openForSelection(pane, button, sel.count, ProcessInfo.processInfo.systemUptime, "press")
+                // 아직 누르고 있으면 끌어서 옮기는 중일 수 있다. 이때 펼치면 Figma가 끌기를 놓친다. 손을 뗄 때까지 기다린다.
+                // (누른 채 Minimize UI 단축키를 보내는 방법은 쓰지 않는다: ⇧⌘ 가 눌린 것으로 읽혀 선택이 바뀌고 화면이 튄다.)
+                if Engine.mouseHeld() { awaitRelease(pane, waits: 1500); return }
+                openAfterPress(pane, "press")
                 return
             }
             if tries > 1 { pollPress(pane, before: before, tries: tries - 1) }
         }
     }
 
+    /// 손을 뗀 직후: 선택 때문에 펼쳐 둔 패널이 있고 선택이 비었으면 곧바로 접기를 시작한다.
+    /// (빈 곳을 누르면 Figma는 누르는 순간 선택을 푼다. 0.1초 뒤의 확인을 기다리지 않는다.)
+    func selectionReleased() {
+        guard enabled, openOnSelect, pageJob == nil, app != nil, !Engine.mouseHeld() else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        var found = false
+        for pane in panes where pane.present && pane.autoOpened && pane.bySelection && pane.deselectAt == nil {
+            if let sel = FigmaReader.selection(in: pane.element), sel.count == 0 { pane.deselectAt = now; found = true }
+        }
+        if found { onHurry?() }
+    }
+
+    /// 왼쪽 단추를 누르고 있는지
+    static func mouseHeld() -> Bool { NSEvent.pressedMouseButtons & 1 != 0 }
+
+    /// 누른 채 끄는 동안은 펼치지 않고, 손을 떼면 그때 선택이 남아 있으면 펼친다 (0.02초마다, 30초까지 본다).
+    private func awaitRelease(_ pane: Pane, waits: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [self] in
+            guard !pane.autoOpened, pane.present else { return }
+            if Engine.mouseHeld() { if waits > 1 { awaitRelease(pane, waits: waits - 1) }; return }
+            // 뗀 바로 그 순간 누르면 Figma가 펼치기를 무시할 때가 많다. 떼기를 다 처리하도록 조금 뒤에 누른다.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [self] in
+                guard !pane.autoOpened, pane.present, !Engine.mouseHeld() else { return }
+                openAfterPress(pane, "release")
+            }
+        }
+    }
+
+    private func openAfterPress(_ pane: Pane, _ how: String) {
+        guard let sel = FigmaReader.selection(in: pane.element), sel.count > 0 else { return }
+        let layout = FigmaReader.layout(of: pane.element)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard layout.isMinimized, let button = layout.expandButton else { return }
+        openForSelection(pane, button, sel.count, now, how)
+    }
+
     private func openForSelection(_ pane: Pane, _ button: AXUIElement, _ count: Int, _ now: TimeInterval, _ how: String) {
         guard button.press() else { log("select: expand press failed"); return }
         log("selection \(count): expand on \(how)")
+        markOpenedBySelection(pane, now)
+    }
+
+    private func markOpenedBySelection(_ pane: Pane, _ now: TimeInterval) {
         ActivityLog.shared.note(.reveal)
         pane.via = .expandButton
         pane.minimizeElement = nil
@@ -1445,6 +1562,8 @@ final class Engine {
     private(set) var pageJob: PageJob?
     private var lastWatch: TimeInterval = 0
     private var lastSelectInput: TimeInterval = 0   // 선택을 확인한 마지막 클릭, 키 입력 시각
+    var lastClickUp: TimeInterval = -100            // 클릭 감시가 받은 마지막 떼기 시각
+    var lastKeyDown: TimeInterval = -100            // 키 감시가 받은 마지막 키 시각
     var openOnSelect = true                         // 캔버스에서 고르면 양쪽 패널을 펼치고, 선택을 풀면 접는다
     var coverPanel = true                       // 이동할 때 패널을 가린다. 설정은 없고, 화면 기록 권한이 이미 있는 Mac에서만 동작한다
     var protectButtonBand = true                // 페이지 버튼이 보일 때 그 높이에서는 화면 끝 반응을 끈다
@@ -2804,6 +2923,7 @@ enum CollapseSpeed: CaseIterable {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let engine = Engine()
     lazy var pages = PageNavigator(engine: engine)
+    let chromeBar = ChromeBar()        // Chrome 북마크바 펼치기 (ChromeBar.swift)
     let summary = SummaryWindow()
     var statusItem: NSStatusItem!
     var timer: Timer?
@@ -2848,7 +2968,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                      "collapseDelay": 0.12, "leaveMargin": 12.0,
                                      "hardDwell": 0.06, "softDwell": 0.18,
                                      "showPageChip": true, "workLog": true, "animateMark": true, "weatherMode": 0,
-                                     "showMenuBarIcon": true])
+                                     "showMenuBarIcon": true,
+                                     "chromeBar": true, "chromeShowSpeed": 1, "chromeHideSpeed": 1])
         defaults.removeObject(forKey: "animateMark")      // 움직임 끄기 설정은 없앴다: 예전에 꺼 둔 값이 남아 멈춰 있지 않게
         ActivityLog.shared.enabled = defaults.bool(forKey: "workLog")
         engine.enabled = defaults.bool(forKey: "enabled")
@@ -2895,6 +3016,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshIcon()
         if weatherDemo { runWeatherDemo(); return }
         if uiPreview { showWelcomeIfNeeded(); return }
+        applyChromeSpeeds()
+        chromeBar.setup(enabled: defaults.bool(forKey: "chromeBar"))
 
         // 0.04초마다 확인한다. Figma가 뒤에 있을 때는 할 일이 거의 없으므로 6번에 한 번(약 0.25초)만 돈다.
         // (앱을 오가는 순간은 PageNavigator가 알림을 받아 바로 처리한다)
@@ -2953,6 +3076,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     if let self, self.engine.isFigmaActive { self.engine.selectionPressed() }
                     return
                 }
+                let t = ProcessInfo.processInfo.systemUptime
+                if e.type == .leftMouseUp {
+                    self?.engine.lastClickUp = t
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+                        guard let self, self.engine.isFigmaActive else { return }
+                        self.engine.selectionReleased()
+                    }
+                } else { self?.engine.lastKeyDown = t }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     guard let self, self.engine.isFigmaActive else { return }
                     self.engine.selectionInput()
@@ -3078,6 +3209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = ["-c", "sleep 1; /usr/bin/open -n \"$0\"", Bundle.main.bundlePath]
         try? task.run()
+        ChromeBar.keepOnQuit = true
         NSApp.terminate(nil)
     }
 
@@ -3216,6 +3348,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         m.showChip = pages.showChip
         m.chipPlace = pages.chipPlace.rawValue
         m.workLog = ActivityLog.shared.enabled
+        m.chromeBar = defaults.bool(forKey: "chromeBar")
+        m.chromeShow = ChromeBar.ShowSpeed(rawValue: defaults.integer(forKey: "chromeShowSpeed"))?.rawValue
+        m.chromeHide = ChromeBar.HideSpeed(rawValue: defaults.integer(forKey: "chromeHideSpeed"))?.rawValue
+        m.chromeInstalled = ChromeBar.installed
         m.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -3261,6 +3397,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.syncMenuModel()
         }
         a.toggleWorkLog = { [weak self] in self?.toggleWorkLog() }
+        a.toggleChromeBar = { [weak self] in self?.toggleChromeBar() }
+        a.setChromeShow = { [weak self] i in self?.setChromeSpeed(show: i) }
+        a.setChromeHide = { [weak self] i in self?.setChromeSpeed(hide: i) }
         a.toggleLogin = { [weak self] in self?.toggleLogin() }
         a.setLanguage = { lang in
             guard lang != appLanguage else { return }
@@ -3271,6 +3410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; open \"$2\" --args --relaunch", "sh",
                            String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path]
             try? p.run()
+            ChromeBar.keepOnQuit = true
             NSApp.terminate(nil)
         }
         a.showGuide = closing { [weak self] in self?.showGuide() }
@@ -3431,6 +3571,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func showSummary() { summary.show() }
 
+    /// Chrome 북마크바 펼치기를 켜고 끈다. 끄면 켜기 전 상태(항상 표시였는지)로 되돌린다.
+    func toggleChromeBar() {
+        let on = !defaults.bool(forKey: "chromeBar")
+        defaults.set(on, forKey: "chromeBar")
+        if on { chromeBar.start() } else { chromeBar.stop() }
+        syncMenuModel()
+    }
+
+    func setChromeSpeed(show: Int? = nil, hide: Int? = nil) {
+        if let show { defaults.set(show, forKey: "chromeShowSpeed") }
+        if let hide { defaults.set(hide, forKey: "chromeHideSpeed") }
+        applyChromeSpeeds()
+        syncMenuModel()
+    }
+
+    /// 펼치기 전, 접기 전 [바로|짧게|길게]를 엔진 값으로
+    func applyChromeSpeeds() {
+        let show = ChromeBar.ShowSpeed(rawValue: defaults.integer(forKey: "chromeShowSpeed")) ?? .quick
+        (chromeBar.decider.minDwell, chromeBar.decider.maxDwell, chromeBar.decider.hoverSpeed) = show.values
+        chromeBar.decider.hideDelay = (ChromeBar.HideSpeed(rawValue: defaults.integer(forKey: "chromeHideSpeed")) ?? .quick).delay
+    }
+
     @objc func toggleWorkLog() {
         ActivityLog.shared.flush()
         ActivityLog.shared.enabled.toggle()
@@ -3438,7 +3600,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         syncMenuModel()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { ActivityLog.shared.flush() }
+    func applicationWillTerminate(_ notification: Notification) {
+        ActivityLog.shared.flush()
+        chromeBar.stop(restore: !ChromeBar.keepOnQuit)   // 곧 다시 열릴 때(업데이트, 언어)는 북마크바를 그대로 둔다
+    }
 
     @objc func openPagePalette() {
         // 메뉴를 닫은 뒤 Figma 화면 위에 띄운다. 다른 앱이 앞에 있으면 먼저 Figma를 앞으로 가져온다
@@ -3602,10 +3767,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         menu.autoenablesItems = false
         let trusted = AXIsProcessTrusted()
-        item(L("패널 꺼내기", "Edge Peek"), #selector(toggleEnabled), on: engine.enabled, enabled: trusted)
+        item(L("패널 펼치기", "Edge Peek"), #selector(toggleEnabled), on: engine.enabled, enabled: trusted)
         menu.addItem(.separator())
-        item(L("Figma 페이지 검색…", "Find a Figma Page…"), #selector(openPagePalette), enabled: trusted && menuModel.figmaRunning)
-        item(L("작업 기록", "Activity"), #selector(showSummary))
+        item(L("Figma 페이지 찾기…", "Find a Figma Page…"), #selector(openPagePalette), enabled: trusted && menuModel.figmaRunning)
+        item(L("작업 시간", "Work Time"), #selector(showSummary))
         menu.addItem(.separator())
         item(L("설정…", "Settings…"), #selector(showSettings), ",")
         menu.addItem(.separator())
@@ -3719,8 +3884,10 @@ if let i = args.firstIndex(of: "--render-menu"), args.count > i + 1 {
     m.enabled = state != "paused"; m.figmaRunning = state != "nofigma"; m.trusted = state != "untrusted"
     if args.contains("--log-off") { m.workLog = false }      // 작업 기록을 끈 모습
     if args.contains("--icon-off") { m.menuBarIconShown = false }   // 메뉴 막대 아이콘을 숨긴 모습
-    if let d = args.firstIndex(of: "--detail") {   // 펼친 화면: --detail (아이콘), --detail reveal (패널 꺼내기)
-        m.detail = args.count > d + 1 && args[d + 1] == "reveal" ? .reveal : .icon
+    if args.contains("--chrome-off") { m.chromeBar = false }       // 북마크바 펼치기를 끈 모습
+    if let d = args.firstIndex(of: "--detail") {   // 펼친 화면: --detail (아이콘), --detail reveal (패널 펼치기), --detail chrome (북마크바)
+        let name = args.count > d + 1 ? args[d + 1] : ""
+        m.detail = name == "reveal" ? .reveal : name == "chrome" ? .chrome : .icon
     }
     if state == "blocked" { m.motionBlocked = L("macOS '동작 줄이기'가 켜져 있어 멈춰 있어요", "Paused because Reduce Motion is on") }
     m.cheer = Cheer.line(trusted: m.trusted, awake: m.enabled, figmaRunning: m.figmaRunning, logging: true, active: 2 * 3600 + 40 * 60, streak: 0, hour: 15)
@@ -3732,7 +3899,8 @@ if let i = args.firstIndex(of: "--render-menu"), args.count > i + 1 {
     if let s = args.firstIndex(of: "--settings") {
         let name = args.count > s + 1 ? args[s + 1] : ""
         m.settingsPane = SettingsPane(rawValue: name) ?? .reveal
-        renderPNG(SettingsView(model: m, rendering: true), to: args[i + 1], dark: args.contains("--dark"))
+        // 화면의 창과 같은 폭으로 그린다 (내용에 맞춘 폭으로 그리면 좁아져 단추 글자가 잘려 보였다)
+        renderPNG(SettingsView(model: m, rendering: true).frame(width: SettingsStyle.size.width), to: args[i + 1], dark: args.contains("--dark"))
     } else {
         let hover = args.firstIndex(of: "--hover").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
         renderPNG(MenuPanelView(model: m, hover: hover).background(Color(nsColor: .windowBackgroundColor)), to: args[i + 1], dark: args.contains("--dark"))
@@ -3771,6 +3939,12 @@ if let i = args.firstIndex(of: "--verify-update"), args.count > i + 1 {
 }
 if args.contains("--self-test") {
     exit(runSelfTests() ? 0 : 1)
+}
+if args.contains("--chrome-demo") {
+    // 확인용: 실제 Chrome 창에서 가짜 마우스 경로로 북마크바를 펼치고 접어 본다. 끝나면 시작 전 상태로 되돌린다 (ChromeBar.runDemo)
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    ChromeBar.runDemo()
+    NSApplication.shared.run()
 }
 if args.contains("--probe") {
     Engine().probe()
@@ -3819,6 +3993,11 @@ if let i = args.firstIndex(of: "--simulate"), args.count > i + 1 {
 } else {
     let delegate = AppDelegate()
     application.delegate = delegate
+    // kill 같은 종료 신호도 보통 종료처럼 끝낸다 (작업 기록을 저장하고, Chrome 북마크바를 켜기 전 상태로 되돌린다)
+    signal(SIGTERM, SIG_IGN)
+    let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    terminate.setEventHandler { NSApp.terminate(nil) }
+    terminate.resume()
     application.run()
 }
 
