@@ -20,7 +20,7 @@ extension SettingsPane {
         switch self {
         case .reveal: return L("Figma 화면 끝에 마우스를 대면 접어 둔 패널이 펼쳐져요.", "Push the pointer against Figma's edge to expand collapsed panels.")
         case .pages: return L("패널을 열지 않고도 페이지를 찾고 오가요.", "Find and switch pages without opening the panel.")
-        case .chrome: return L("Chrome 주소창 위에 마우스를 올리면 북마크바가 펼쳐져요.", "Hover over Chrome's address bar to show the bookmarks bar.")
+        case .chrome: return L("Chrome, Aside 주소창 위에 마우스를 올리면 북마크바가 펼쳐져요.", "Hover over the address bar in Chrome or Aside to show the bookmarks bar.")
         case .menuBar: return L("메뉴 막대에 보일 아이콘이나 날씨를 정해요.", "The icon or weather shown in the menu bar.")
         case .general: return L("시작, 작업 시간, 언어를 정해요.", "Startup, work time and language.")
         case .about: return L("버전과 업데이트, 권한, 사용법과 진단 파일.", "Version, updates, permissions, help and diagnostics.")

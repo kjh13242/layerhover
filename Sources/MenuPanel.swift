@@ -750,8 +750,8 @@ struct MenuPanelView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("손쉬운 사용 권한을 켜 주세요", "Turn on Accessibility permission"))
                     .font(.system(size: 13, weight: .bold)).foregroundStyle(titleStyle)
-                Text(L("Figma 패널과 Chrome 북마크바를 대신 접고 펼치는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
-                       "Used only to fold and reveal Figma's panels and Chrome's bookmarks bar. Layerhover restarts itself once it's on."))
+                Text(L("Figma 패널과 브라우저 북마크바를 대신 접고 펼치는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
+                       "Used only to fold and reveal Figma's panels and the browser's bookmarks bar. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(noteStyle).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
             Button(action: model.actions.openAccessibility) {
@@ -841,7 +841,7 @@ struct MenuPanelView: View {
     }
 
     private var chromeTitle: String { L("북마크바", "Bookmarks") }
-    private var chromeNote: String { model.chromeBar ? "Chrome" : L("끔", "Off") }
+    private var chromeNote: String { model.chromeBar ? ChromeBar.installedNames.joined(separator: " · ") : L("끔", "Off") }
 
     private var chromeDisc: some View {
         let on = model.chromeBar
@@ -953,7 +953,7 @@ struct MenuPanelView: View {
     private var chromeDetail: some View {
         let speeds = [L("바로", "Instant"), L("짧게", "Short"), L("길게", "Long")]
         let onOff = [L("켬", "On"), L("끔", "Off")]
-        let title = L("Chrome 북마크바", "Bookmarks Bar")
+        let title = L("브라우저 북마크바", "Bookmarks Bar")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 detailHeader(title)

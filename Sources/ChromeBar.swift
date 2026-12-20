@@ -20,11 +20,26 @@ import AppKit
 import ApplicationServices
 
 final class ChromeBar {
-    static let bundleID = "com.google.Chrome"
-    static var installed: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
+    static let chromeID = "com.google.Chrome"
+    /// 다루는 브라우저. 모두 Chrome 바탕(Chromium)이라 보기 메뉴에 '북마크바 항상 표시'(⇧⌘B)가 있고 창 위쪽 생김새가 같다.
+    /// 브라우저마다 ChromeBar를 하나씩 두어, 펼친 바와 켜기 전 상태를 따로 기억한다.
+    static let browsers: [(id: String, name: String)] = [(chromeID, "Chrome"), ("at.studio.AsideBrowser", "Aside")]
+    /// 이 Mac에 깔린 것들의 이름 (패널의 '북마크바' 칸 아래 줄).
+    static let installedNames: [String] = browsers
+        .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.id) != nil }.map(\.name)
+    static var installed: Bool { !installedNames.isEmpty }
     /// 곧 다시 열린다 (업데이트, 언어 바꾸기, 권한을 받은 뒤): 끝날 때 바를 되돌리지 않는다. 다시 열린 쪽이 그대로 이어 간다.
     static var keepOnQuit = false
-    static let pinnedKey = "chromeBarWasPinned"
+
+    let bundleID: String
+    /// 기록 앞머리: chrome, aside (Chrome 기록은 예전 그대로).
+    private var tag: String { (ChromeBar.browsers.first { $0.id == bundleID }?.name ?? bundleID).lowercased() }
+    /// Chrome은 예전 이름 그대로 둔다 (업데이트 전에 저장한 '항상 표시였다'를 이어받게).
+    private let pinnedKey: String
+    init(bundleID: String = ChromeBar.chromeID) {
+        self.bundleID = bundleID
+        pinnedKey = bundleID == ChromeBar.chromeID ? "chromeBarWasPinned" : "chromeBarWasPinned." + bundleID
+    }
 
     // MARK: 자리 나누기와 판단 (화면을 읽지 않는 부분이라 자동 시험으로 확인한다)
 
@@ -146,8 +161,8 @@ final class ChromeBar {
 
     /// 켜기 전에 '항상 표시'였는가. 끌 때 되돌린다. 앱이 갑자기 끝나도 남도록 저장한다.
     private var wasPinned: Bool {
-        get { remember ? UserDefaults.standard.bool(forKey: ChromeBar.pinnedKey) : pinnedInMemory }
-        set { if remember { UserDefaults.standard.set(newValue, forKey: ChromeBar.pinnedKey) } else { pinnedInMemory = newValue } }
+        get { remember ? UserDefaults.standard.bool(forKey: pinnedKey) : pinnedInMemory }
+        set { if remember { UserDefaults.standard.set(newValue, forKey: pinnedKey) } else { pinnedInMemory = newValue } }
     }
 
     static func mouse() -> CGPoint {
@@ -163,7 +178,7 @@ final class ChromeBar {
     func start() {
         guard !running else { return }
         running = true; checked = false; restorePending = false
-        log("chrome: on")
+        log("\(tag): on")
         observeActivation()
         frontChanged()
     }
@@ -175,7 +190,7 @@ final class ChromeBar {
         unwatch()
         if restore { self.restore() } else { ours = false; checked = false; lastPress = nil }
         if !restorePending, let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation); self.activation = nil }
-        log("chrome: off")
+        log("\(tag): off")
     }
 
     private func observeActivation() {
@@ -188,7 +203,7 @@ final class ChromeBar {
 
     /// Chrome이 앞에 있을 때만 본다. 마우스가 움직이면 그때마다 바로, 멈춰 있으면 0.016초마다 (머문 시간을 재려고).
     func frontChanged() {
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == ChromeBar.bundleID
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID
         if restorePending && !running && front {
             restore()
             if !restorePending, let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation); self.activation = nil }
@@ -215,7 +230,7 @@ final class ChromeBar {
     private func target() -> NSRunningApplication? {
         if let fixedTarget { return fixedTarget.isTerminated ? nil : fixedTarget }
         let f = NSWorkspace.shared.frontmostApplication
-        return f?.bundleIdentifier == ChromeBar.bundleID ? f : nil
+        return f?.bundleIdentifier == bundleID ? f : nil
     }
 
     private func tick() {
@@ -236,7 +251,7 @@ final class ChromeBar {
         guard a != .none, now >= cooldownUntil else { return }
         guard browserWindowIsUnder(p, g) else {
             // 메뉴나 주소창 제안 위: 잠깐 쉬었다 다시 본다. 기록은 한 번만.
-            if !skipLogged { log("chrome: \(a) skipped, another window is under the pointer"); skipLogged = true }
+            if !skipLogged { log("\(tag): \(a) skipped, another window is under the pointer"); skipLogged = true }
             cooldownUntil = now + 0.08
             return
         }
@@ -315,12 +330,12 @@ final class ChromeBar {
         if let last = lastPress {
             guard now - last.at >= 0.5 else { return }   // 펼치고 접는 움직임이 끝날 때까지 기다린다
             lastPress = nil
-            if last.action == .hide && g.barVisible { ours = true; log("chrome: hide did not take, will retry") }
-            if last.action == .show && !g.barVisible { ours = false; log("chrome: show did not take") }
+            if last.action == .hide && g.barVisible { ours = true; log("\(tag): hide did not take, will retry") }
+            if last.action == .show && !g.barVisible { ours = false; log("\(tag): show did not take") }
         }
         if !checked { checkPinned(g, now); return }
-        if ours && !g.barVisible { ours = false; log("chrome: hidden from Chrome") }
-        if !ours && g.barVisible && prefOn == false { log("chrome: pinned from Chrome") }
+        if ours && !g.barVisible { ours = false; log("\(tag): hidden from Chrome") }
+        if !ours && g.barVisible && prefOn == false { log("\(tag): pinned from Chrome") }
         prefOn = g.barVisible
     }
 
@@ -329,7 +344,7 @@ final class ChromeBar {
         checked = true
         if g.barVisible {
             wasPinned = true
-            log("chrome: was pinned, hiding (restores when turned off)")
+            log("\(tag): was pinned, hiding (restores when turned off)")
             press(.hide, now)
         } else {
             prefOn = false
@@ -337,10 +352,10 @@ final class ChromeBar {
     }
 
     private func press(_ a: Action, _ now: TimeInterval) {
-        guard let it = menuItem() else { log("chrome: menu item not found"); return }
+        guard let it = menuItem() else { log("\(tag): menu item not found"); return }
         var r = AXUIElementPerformAction(it, kAXPressAction as CFString)
         if r != .success, let again = menuItem(fresh: true) { r = AXUIElementPerformAction(again, kAXPressAction as CFString) }
-        guard r == .success else { log("chrome: press failed (\(r.rawValue))"); return }
+        guard r == .success else { log("\(tag): press failed (\(r.rawValue))"); return }
         ours = a == .show
         prefOn = a == .show
         lastPress = (a, now)
@@ -348,7 +363,7 @@ final class ChromeBar {
         decider.reset()
         // Chrome이 바를 다 밀어낼 때까지 기다리지 않고 바로 그 상태로 보고 판단을 이어 간다. 움직임이 끝나면 실제 모양을 다시 읽는다.
         if var g = geometry { g.barBottom = a == .show ? g.toolbarBottom + barHeight : nil; geometry = g }
-        log(a == .show ? "chrome: show" : "chrome: hide")
+        log("\(tag): " + (a == .show ? "show" : "hide"))
         onPress?(a)
     }
 
@@ -384,7 +399,7 @@ final class ChromeBar {
         let want = wasPinned
         guard touched || want else { restorePending = false; return }
         guard AXIsProcessTrusted(),
-              let chrome = fixedTarget ?? NSRunningApplication.runningApplications(withBundleIdentifier: ChromeBar.bundleID).first else {
+              let chrome = fixedTarget ?? NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else {
             restorePending = want; return
         }
         attach(chrome.processIdentifier)
@@ -396,7 +411,7 @@ final class ChromeBar {
         if on != want { press(want ? .show : .hide, ChromeBar.now) }
         wasPinned = false
         restorePending = false
-        log(want ? "chrome: restored, pinned" : "chrome: restored, hidden")
+        log("\(tag): " + (want ? "restored, pinned" : "restored, hidden"))
     }
 }
 
@@ -405,10 +420,10 @@ final class ChromeBar {
 extension ChromeBar {
     /// 실제 Chrome 창에서 정해 둔 마우스 경로로 펼치고 접기를 해 보고 걸린 시간을 잰다.
     /// 진짜 마우스는 움직이지 않고, 가짜 위치를 엔진에 준다. 끝나면 시작 전 상태로 되돌린다. 손쉬운 사용 권한이 있는 곳에서 실행한다.
-    static func runDemo() {
+    static func runDemo(bundleID: String = chromeID) {
         guard AXIsProcessTrusted() else { print("손쉬운 사용 권한이 없어요"); exit(1) }
-        guard let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { print("Chrome이 꺼져 있어요"); exit(1) }
-        let e = ChromeBar()
+        guard let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { print("\(bundleID) 가 꺼져 있어요"); exit(1) }
+        let e = ChromeBar(bundleID: bundleID)
         e.requireFront = false; e.remember = false; e.fixedTarget = chrome
         e.attach(chrome.processIdentifier)
         guard let g0 = e.readGeometry() else { print("Chrome 창 위쪽을 못 읽었어요"); exit(1) }
