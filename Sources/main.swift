@@ -187,9 +187,12 @@ struct PaneLayout {
     var menuElsewhere = false         // 떠 있는 층(web_stacking) 밖에서 메뉴를 찾음 (빠른 확인으로는 못 보는 자리)
     var stackParent: AXUIElement?     // 떠 있는 층들의 부모. 0.5초마다 이 아래만 빠르게 본다
     var loaded = false                // 편집 화면의 패널 구조가 만들어져 있음 (로딩 중이 아님)
+    /// 팝업(메뉴, 대화상자)이 열려 나머지 화면이 손쉬운 사용에서 가려졌다. Figma 126의 팝업은 aria-modal 이라
+    /// Chrome 엔진이 그동안 패널과 버튼을 내보내지 않는다. 이때는 패널 상태를 알 수 없으니 판단을 미룬다.
+    var modal = false
     var isMinimized: Bool { expandButton != nil }
     var isExpanded: Bool { leftPanel != nil }
-    var isHidden: Bool { !isMinimized && !isExpanded }  // ⌘\ 로 UI 전체를 숨긴 상태
+    var isHidden: Bool { !modal && !isMinimized && !isExpanded }  // ⌘\ 로 UI 전체를 숨긴 상태
 }
 
 /// 왼쪽 패널 페이지 목록의 한 줄.
@@ -385,6 +388,27 @@ enum FigmaReader {
         var budget = 3000
         var rows: [PageRow] = []
         var listDone = false
+        /// "Ready for dev" 같은 상태 아이콘의 이름이 제목 뒤에 붙어 나온다.
+        func cleanTitle(_ button: AXUIElement, _ children: [AXUIElement]) -> String {
+            var title = button.value(kAXTitleAttribute) as? String ?? ""
+            for c in children {
+                let cv = c.values([kAXRoleAttribute, kAXChildrenAttribute, kAXDescriptionAttribute])
+                let kids = cv[1] as? [AXUIElement] ?? []
+                guard (cv[0] as? String) == "AXImage" || !kids.isEmpty else { continue }
+                for d in [cv[2] as? String ?? ""] + kids.map(\.desc) where !d.isEmpty && title.hasSuffix(" " + d) {
+                    title = String(title.dropLast(d.count + 1))
+                }
+            }
+            return title
+        }
+        /// Figma 126의 페이지 표 한 줄(AXRow → 칸 → … → AXButton)에서 누를 버튼을 찾는다.
+        func rowButton(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            guard depth <= 5 else { return nil }
+            let n = e.snap
+            if n.role == "AXButton" { return e }
+            for c in n.children { if let hit = rowButton(c, depth + 1) { return hit } }
+            return nil
+        }
         func walk(_ e: AXUIElement, _ depth: Int) {
             guard depth <= 40, budget > 0, !listDone else { return }
             budget -= 1
@@ -398,22 +422,46 @@ enum FigmaReader {
                 || hasClass(classes, "positioned_design_toolbelt") { return }
             if hasClass(classes, "pageRowButton") {
                 if rows.contains(where: { CFEqual($0.element, e) }) { return }  // 같은 줄이 두 번 잡히지 않게
-                var title = e.value(kAXTitleAttribute) as? String ?? ""
-                // "Ready for dev" 같은 상태 아이콘의 이름이 제목 뒤에 붙어 나온다.
-                for c in n.children {
-                    let cv = c.values([kAXRoleAttribute, kAXChildrenAttribute, kAXDescriptionAttribute])
-                    let kids = cv[1] as? [AXUIElement] ?? []
-                    guard (cv[0] as? String) == "AXImage" || !kids.isEmpty else { continue }
-                    for d in [cv[2] as? String ?? ""] + kids.map(\.desc) where !d.isEmpty && title.hasSuffix(" " + d) {
-                        title = String(title.dropLast(d.count + 1))
-                    }
-                }
-                rows.append(PageRow(title: title, divider: hasClass(classes, "Divider"),
+                rows.append(PageRow(title: cleanTitle(e, n.children), divider: hasClass(classes, "Divider"),
                                     active: hasClass(classes, "pageRowActive"), element: e))
+                return
+            }
+            // Figma 126: 이름표가 없어져서 "Pages" 머리말과 같은 칸에 든, 머리말 뒤의 첫 표를 페이지 목록으로 본다.
+            // 머리말은 찾기 버튼(id canvas-search-icon-button)을 품고 있어 언어와 상관없이 알아볼 수 있다.
+            // 페이지 칸을 접어 두었으면 그 칸에 표가 없으니, 뒤에 오는 레이어 표를 잘못 잡지 않고 그만둔다.
+            if let h = n.children.firstIndex(where: { c in
+                let s = c.snap
+                return s.role == "AXHeading" && s.children.contains { $0.snap.id == "canvas-search-icon-button" }
+            }) {
+                for sibling in n.children[(h + 1)...] {
+                    if let table = findTable(sibling, 0) { collect(table); break }
+                }
+                listDone = true
                 return
             }
             for c in n.children { walk(c, depth + 1) }
             if hasClass(classes, "pagesList") { listDone = true }
+        }
+        func findTable(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            guard depth <= 8, budget > 0 else { return nil }
+            budget -= 1
+            let n = e.snap
+            if n.role == "AXTable" { return e }
+            if n.role == "AXRow" || n.role == "AXButton" { return nil }
+            for c in n.children { if let hit = findTable(c, depth + 1) { return hit } }
+            return nil
+        }
+        func collect(_ table: AXUIElement) {
+            for row in table.snap.children where row.snap.role == "AXRow" {
+                guard let button = rowButton(row, 0) else { continue }
+                let v = button.values([kAXDescriptionAttribute, "AXARIACurrent"])
+                let title = cleanTitle(button, button.snap.children)
+                // 구분선은 버튼 설명이 "Page divider" 처럼 제목과 같다 (보통 페이지는 설명이 비어 있다).
+                let desc = v[0] as? String ?? ""
+                // 지금 페이지는 aria-current="page" 로 표시된다.
+                rows.append(PageRow(title: title, divider: !desc.isEmpty && desc == title,
+                                    active: (v[1] as? String) == "page", element: button))
+            }
         }
         walk(webArea, 0)
         return rows.isEmpty ? nil : rows
@@ -458,28 +506,45 @@ enum FigmaReader {
         let paneFrame = webArea.frame ?? .zero
         let leaves: Set<String> = ["AXStaticText", "AXImage", "AXLink", "AXPopUpButton", "AXToolbar",
                                    "AXTextField", "AXTextArea", "AXHeading", "AXSlider", "AXSplitter"]
+        // Figma 126부터 화면 코드의 이름표(CSS 클래스)가 대부분 자동 생성 이름으로 바뀌었다. 예전 이름표를 먼저 보고,
+        // 없으면 손쉬운 사용 이름과 DOM id(바뀌지 않았다)로 찾는다.
+        let fileName = (webArea.value(kAXTitleAttribute) as? String ?? "").replacingOccurrences(of: " – Figma", with: "")
+        var expandByName: AXUIElement?   // 이름표가 번역되어 "Expand UI" 로 시작하지 않을 때: 파일 이름이 든 첫 버튼
         func walk(_ e: AXUIElement, _ depth: Int, _ parent: AXUIElement?) {
             guard depth <= 14, budget > 0 else { return }
             budget -= 1
             let n = e.snap
             let role = n.role
             if role == "AXMenu" { result.floating = true; result.menuElsewhere = true; return }
+            // 팝업 대화상자(공동 작업 도구 같은 것). 웹 화면 바로 아래에 붙는다.
+            if depth <= 3, role == "AXGroup", let sub = e.value(kAXSubroleAttribute) as? String,
+               sub == "AXApplicationDialog" || sub == "AXDialog" {
+                result.floating = true; result.menuElsewhere = true; return
+            }
+            let classes = n.classes
+            // 아래쪽 가운데 도구 막대. 예전에는 감싼 칸, 지금은 AXToolbar 자체에 이름표가 있다.
+            if hasClass(classes, "toolbelt--toolbeltWrapper") || hasClass(classes, "toolbelt--root") { result.toolbar = e.frame; return }
             if leaves.contains(role) { return }
             // 캔버스와, 화면 읽기 프로그램용으로 문서를 그대로 옮겨 둔 숨은 트리는 건너뛴다 (패널, 버튼, 메뉴가 없다).
             // 페이지 목록, 에이전트 찾기는 원래 건너뛰었는데 여기서만 들어가서, 0.5초마다 읽는 일의 40%쯤을 차지했다.
             let id = n.id
-            if id == "fullscreen-root" || id == "hidden-input-activedescendant" { return }
-            let classes = n.classes
+            // 숨은 문서 트리는 파일을 다 불러온 뒤에만 있고, UI를 숨겨도(⌘\) 남는다 (예전의 left_panel_positioner 자리).
+            if id == "hidden-input-activedescendant" { result.loaded = true; return }
+            if id == "fullscreen-root" { return }
             if hasClass(classes, "web_stacking--layer") {
                 if result.stackParent == nil { result.stackParent = parent }
                 if hasFloatingContent(e, pane: paneFrame) { result.floating = true }
                 return
             }
             if role == "AXButton" {
-                if hasClass(classes, "toggle_expanded_sidebar_button") { result.expandButton = e; result.filePill = filePill(around: e, pane: paneFrame) }
+                let title = e.value(kAXTitleAttribute) as? String ?? ""
+                if hasClass(classes, "toggle_expanded_sidebar_button") || title.hasPrefix("Expand UI") {
+                    if result.expandButton == nil { result.expandButton = e }
+                } else if expandByName == nil, !fileName.isEmpty, title.contains(fileName) {
+                    expandByName = e
+                }
                 return
             }
-            if hasClass(classes, "toolbelt--toolbeltWrapper") { result.toolbar = e.frame; return }
             if hasClass(classes, "left_panel_positioner") { result.loaded = true }
             if id == "left-panel-container" {
                 if let f = e.frame, f.height > 100 {
@@ -495,6 +560,14 @@ enum FigmaReader {
             for c in n.children { walk(c, depth + 1, e) }
         }
         walk(webArea, 0, nil)
+        // 팝업이 떠 있는데 패널 구조가 하나도 안 보이면 팝업이 나머지를 가린 것이다.
+        result.modal = result.floating && result.leftPanel == nil && result.expandButton == nil && expandByName == nil && !result.loaded
+        // 펼쳐져 있으면 파일 이름 버튼은 왼쪽 패널 안에만 있어 위에서 잡히지 않는다. 그래도 펼친 화면에서는 쓰지 않는다.
+        if result.expandButton == nil, result.leftPanel == nil { result.expandButton = expandByName }
+        if let button = result.expandButton {
+            result.loaded = true
+            result.filePill = filePill(around: button, pane: paneFrame)
+        }
         return result
     }
 
@@ -511,12 +584,17 @@ enum FigmaReader {
 
     /// 편집 화면의 키보드 포커스를 받는 요소 (캔버스).
     static func focusTarget(in webArea: AXUIElement) -> AXUIElement? {
-        var budget = 200
+        var budget = 400
         func walk(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
-            guard depth <= 8, budget > 0 else { return nil }
+            guard depth <= 10, budget > 0 else { return nil }
             budget -= 1
-            let v = e.values(["AXDOMClassList", kAXChildrenAttribute])
-            if hasClass(v[0] as? [String] ?? [], "focus-target") { return e }
+            let v = e.values(["AXDOMClassList", kAXChildrenAttribute, "AXDOMIdentifier", kAXRoleAttribute])
+            let classes = v[0] as? [String] ?? []
+            if hasClass(classes, "focus-target") { return e }
+            // Figma 126에서는 캔버스 칸(fullscreen-root 안)이 패널들 뒤에 온다. 큰 패널은 건너뛰어 그 전에 바닥나지 않게.
+            let id = v[2] as? String ?? "", role = v[3] as? String ?? ""
+            if id == "left-panel-container" || id == "hidden-input-activedescendant" || role == "AXButton" || role == "AXToolbar"
+                || hasClass(classes, "properties_panel--") || hasClass(classes, "web_stacking--") { return nil }
             for c in v[1] as? [AXUIElement] ?? [] { if let hit = walk(c, depth + 1) { return hit } }
             return nil
         }
@@ -998,7 +1076,8 @@ final class Engine {
     private func updateLayout(_ pane: Pane) -> Bool {
         var changed = false
         let layout = FigmaReader.layout(of: pane.element)
-        var mode: Pane.Mode = layout.isMinimized ? .minimized : layout.isExpanded ? .expanded
+        var mode: Pane.Mode = layout.modal ? pane.mode   // 팝업이 가린 동안은 지난 상태 그대로
+            : layout.isMinimized ? .minimized : layout.isExpanded ? .expanded
             : layout.loaded ? .hidden : .unknown
         let now = ProcessInfo.processInfo.systemUptime
         if now < pane.expectExpandedUntil {
@@ -1396,6 +1475,8 @@ final class Engine {
             opened = button.press()
             pane.via = .expandButton
             log("expand (\(side) edge) pressed=\(opened) \(Int((ProcessInfo.processInfo.systemUptime - t0) * 1000))ms")
+        } else if layout.modal {
+            log("edge hit, popup open: wait")
         } else if layout.isHidden && layout.loaded {
             guard canToggleUI else { pane.edgeLatched = false; return }  // 잠시 뒤 다시 시도
             opened = toggleUI(focusing: pane)
@@ -1537,6 +1618,7 @@ final class Engine {
         guard now - pane.openedAt >= settleTime else { return }
         if !pane.regionsKnown {
             let layout = FigmaReader.layout(of: pane.element)
+            if layout.modal { pane.openedAt = now; return }   // 팝업이 가려 펼쳐졌는지 알 수 없다: 닫힐 때까지 기다린다
             if layout.isExpanded {
                 storeRegions(pane, layout)
                 pane.lateExpandUntil = 0
@@ -2426,7 +2508,7 @@ final class Engine {
             let rows = FigmaReader.pageRows(in: pane.element)
             let pms = Int((ProcessInfo.processInfo.systemUptime - t1) * 1000)
             print("  file=\(pane.fileKey) pages=\(rows?.filter { !$0.divider }.count ?? -1) active=\(rows?.first { $0.active }?.title ?? "-") [\(pms)ms]")
-            print("pane \(pane.frame) loaded=\(l.loaded) minimized=\(l.isMinimized) expanded=\(l.isExpanded) hidden=\(l.isHidden) minimizeButton=\(l.minimizeButton != nil) floating=\(l.floating) left=\(String(describing: l.leftPanel)) right=\(String(describing: l.rightPanel)) [\(ms)ms]")
+            print("pane \(pane.frame) loaded=\(l.loaded) minimized=\(l.isMinimized) expanded=\(l.isExpanded) hidden=\(l.isHidden) modal=\(l.modal) minimizeButton=\(l.minimizeButton != nil) floating=\(l.floating) left=\(String(describing: l.leftPanel)) right=\(String(describing: l.rightPanel)) [\(ms)ms]")
         }
     }
 }
