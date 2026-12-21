@@ -181,8 +181,18 @@ final class ChromeBar {
     static let topRowMax: CGFloat = 8
     static func topRowLayout(toolbar t: CGRect, window w: CGRect) -> Bool { t.minY - w.minY <= topRowMax }
 
+    /// Chrome이 바를 보여 주는 새 탭인가: 주소창이 비었고 바가 보인다. 확장 프로그램이 바꾼 새 탭(서핏 같은 것)도 주소창이
+    /// 비지만 Chrome이 바를 보여 주지 않는다. 그런 탭은 보통 페이지처럼 펼치고 접고, 누른 대로 바뀌었는지 확인한다.
+    /// (2026-12-21: 이것을 새 탭으로 보아 확인 없이 1초마다 다시 눌러, 바가 켜졌다 꺼졌다만 했다.)
+    static func forcedNewTab(_ g: Geometry) -> Bool { g.onNewTab && g.barVisible }
+
+    /// 주소창이 빈 탭에서 펼치지 않는가: 이 브라우저가 그런 탭(확장 프로그램이 바꾼 새 탭)에서는 '항상 표시'를 켜도 바를
+    /// 보여 주지 않는다는 것을 이번에 알았다. Aside는 서핏 새 탭에서 켜 두어도 바가 없다 (2026-12-21에 설정 파일과 화면으로 확인).
+    /// Chrome은 보여 줄 수 있어서, 한 번 눌러 보고 바뀌지 않았을 때만 배운다.
+    static func skipShowOnBlank(_ g: Geometry, learned: Bool) -> Bool { learned && g.onNewTab && !g.barVisible }
+
     /// 새 탭으로 보아야 하는가: 새 탭이거나, 새 탭에서 주소를 입력 중이다 (주소창이 차 있어도 바는 Chrome이 보여 주는 것).
-    static func newTabLike(_ g: Geometry, newTabSeen: Bool) -> Bool { g.onNewTab || (g.editing && newTabSeen) }
+    static func newTabLike(_ g: Geometry, newTabSeen: Bool) -> Bool { forcedNewTab(g) || (g.editing && newTabSeen) }
 
     /// 보이는 바를 '항상 표시'를 꺼서 접을 수 있는가. 누가 켰든 접는다.
     /// 새 탭에서는 꺼도 바가 그대로라 이 앱이 켜 둔 것일 때만 끈다 (새 탭을 떠날 때 바가 남지 않게).
@@ -298,6 +308,7 @@ final class ChromeBar {
     private var geometryAt: TimeInterval = -10
     private var readMisses = 0             // 연달아 못 읽은 횟수. Chrome이 잠깐 바빠 못 읽었다고 바를 접지 않게 세 번까지는 전에 읽은 모양을 쓴다
     private var newTabSeen = false         // 마지막으로 본 탭이 새 탭이었다
+    private var blankTabNoBar = false      // 이 브라우저는 주소창이 빈 탭(확장 프로그램 새 탭)에서 바를 보여 주지 않는다 (눌러 보고 배웠다)
     private var prefOn: Bool?              // '항상 표시'가 켜져 있다고 믿는 값
     private var checked = false            // 켜기 전 상태(항상 표시였는지)를 확인했는가
     private var busyUntil: TimeInterval = 0
@@ -440,7 +451,7 @@ final class ChromeBar {
             if s.path.last != z { s.path.append(z) }
             if now >= s.until { note("chrome: after show: \(s.path.map { "\($0)" }.joined(separator: " > "))"); afterShow = nil } else { afterShow = s }
         }
-        let a = decider.step(z, at: p, now: now, rise: rise, shown: g.barVisible || paused, hideable: canHide(g) && !paused, buttons: buttons)
+        let a = decider.step(z, at: p, now: now, rise: rise, shown: g.barVisible || paused || ChromeBar.skipShowOnBlank(g, learned: blankTabNoBar), hideable: canHide(g) && !paused, buttons: buttons)
         guard a != .none, now >= cooldownUntil else { return }
         let u = under(p, g)
         switch u {
@@ -556,7 +567,7 @@ final class ChromeBar {
     /// 바가 실제로 보이는지로 믿는 값을 맞춘다. 새 탭은 설정과 상관없이 바가 보이므로 맞추지 않는다.
     private func sync(_ now: TimeInterval) {
         guard let g = geometry else { return }
-        if g.onNewTab { newTabSeen = true } else if !g.editing { newTabSeen = false }
+        if ChromeBar.forcedNewTab(g) { newTabSeen = true } else if !g.editing { newTabSeen = false }
         let newTab = ChromeBar.newTabLike(g, newTabSeen: newTabSeen)
         if let last = lastPress {
             let waited = now - last.at
@@ -570,6 +581,14 @@ final class ChromeBar {
             case .took:
                 lastPress = nil; misses = 0
             case .wait:
+                return
+            case .missed where last.action == .show && g.onNewTab && !g.barVisible:
+                // 주소창이 빈 탭에서 펼쳤는데 바가 없다: 이 브라우저는 이런 탭에 바를 보여 주지 않는다.
+                // 켜 버린 '항상 표시'를 바로 되돌리고, 이런 탭에서는 더 누르지 않는다.
+                lastPress = nil; misses = 0
+                blankTabNoBar = true
+                note("chrome: no bar on a blank new tab here, undoing and not pressing on such tabs")
+                press(.hide, now, why: "undo on blank tab")
                 return
             case .missed:
                 lastPress = nil
@@ -882,7 +901,7 @@ extension ChromeBar {
         e.requireFront = false; e.remember = false; e.fixedTarget = chrome
         e.attach(chrome.processIdentifier)
         guard let g0 = e.readGeometry() else { print("\(b.name) 창 위쪽을 못 읽었어요"); exit(1) }
-        if g0.onNewTab { print("새 탭 페이지예요. 다른 페이지에서 해 주세요"); exit(1) }
+        if ChromeBar.forcedNewTab(g0) { print("새 탭 페이지예요. 다른 페이지에서 해 주세요"); exit(1) }
         let hide = e.decider.hideDelay
         let barH = g0.barBottom.map { $0 - g0.toolbarBottom } ?? 34
         let w = g0.window

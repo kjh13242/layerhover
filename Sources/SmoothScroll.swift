@@ -29,11 +29,22 @@ import QuartzCore
 // - 탭이 꺼지면(시스템이 느린 탭을 끈다) 다시 켠다. 손쉬운 사용 권한이 없어지면 탭을 걷는다 (남겨 두면 휠이 멎는다).
 // - 잠자기, 화면 바뀜, 사용자 전환 때는 미끄러짐을 버린다.
 
+/// 부드러운 정도 한 단계. tau: 반응 시간 상수 (클수록 길게 미끄러진다). floor: 끝자락 최소 속도 (낮을수록 끝을 오래 끈다).
+/// gain: 미는 거리 배율 (1보다 크면 휠을 멈춘 뒤에도 관성으로 더 간다).
+/// 2026-12-21: 예전 세 단계는 tau만 달라서, 한 칸이 10~13pt인 Logi 마우스에서는 끝나는 시간이 0.11, 0.14, 0.16초로 거의 같았다.
+/// 작은 칸에서도 다르게 느껴지도록 끝자락과 관성을 단계마다 달리했다. '보통'은 Vorssaint 기본값 그대로다.
+struct GlideFeel: Equatable {
+    let tau: Double, floor: Double, gain: Double
+    static let light = GlideFeel(tau: 0.04, floor: 80, gain: 1)       // 거의 바로 멈춘다
+    static let normal = GlideFeel(tau: 0.082, floor: 60, gain: 1)     // Vorssaint 기본 (반응 65)
+    static let strong = GlideFeel(tau: 0.16, floor: 50, gain: 1.3)    // 길게 감속하고 관성으로 30% 더 간다 (끝자락은 60Hz에서 프레임마다 1pt쯤: 더 느리면 한 프레임씩 건너 계단처럼 보인다)
+}
+
 /// 한 축(세로, 가로)의 남은 미끄러짐. 화면을 읽지 않는 계산이라 자동 시험으로 확인한다.
 struct GlideAxis: Equatable {
     static let tau = 0.082          // 반응 시간 상수 (Vorssaint 반응 65). 부드러운 정도 '보통'
-    /// 부드러운 정도 [약하게, 보통, 강하게]의 반응 시간 상수: 클수록 길게 미끄러진다
-    static let feels = [0.05, 0.082, 0.12]
+    /// 부드러운 정도 [약하게, 보통, 강하게]
+    static let feels = [GlideFeel.light, .normal, .strong]
     static let minSpeed = 60.0      // pt/초: 끝자락이 기어가지 않게
     static let maxStep = 0.05       // 프레임 사이가 이보다 길어도 이만큼만 (멈췄다 온 첫 프레임이 튀지 않게)
     static let finish = 1.0         // 남은 것이 이 이하면 한 번에 보내고 끝
@@ -51,14 +62,14 @@ struct GlideAxis: Equatable {
     }
 
     /// 한 프레임에 보낼 몫. dt = 지난 프레임에서 흐른 시간(초)
-    mutating func step(_ dt: Double, tau: Double = GlideAxis.tau) -> (pt: Int64, line: Int64, fixed: Double) {
+    mutating func step(_ dt: Double, feel: GlideFeel = .normal) -> (pt: Int64, line: Int64, fixed: Double) {
         guard !idle else { return (0, 0, 0) }
         let r = abs(remaining)
         let e = min(max(dt, 0), GlideAxis.maxStep)
         var d = r
         if r > GlideAxis.finish {
-            d = r * (1 - exp(-e / tau))
-            d = min(max(d, GlideAxis.minSpeed * e), r)
+            d = r * (1 - exp(-e / feel.tau))
+            d = min(max(d, feel.floor * e), r)
         }
         let done = d >= r
         let share = r > 0 ? d / r : 1
@@ -156,12 +167,12 @@ final class SmoothScroll: NSObject {
     private var restarts: [TimeInterval] = []
     private var observers: [NSObjectProtocol] = []
     private var sessionActive = true
-    private var tau = GlideAxis.tau              // 스크롤 스레드 것
+    private var feel = GlideFeel.normal          // 스크롤 스레드 것
 
     /// 부드러운 정도 0 약하게, 1 보통, 2 강하게
     func setFeel(_ i: Int) {
-        let t = GlideAxis.feels[min(max(i, 0), GlideAxis.feels.count - 1)]
-        if runLoop == nil { tau = t } else { perform { self.tau = t } }
+        let f = GlideAxis.feels[min(max(i, 0), GlideAxis.feels.count - 1)]
+        if runLoop == nil { feel = f } else { perform { self.feel = f } }
     }
 
     // MARK: 켜고 끄기 (주 스레드)
@@ -324,7 +335,7 @@ final class SmoothScroll: NSObject {
         stampUnits(e.timestamp)
         let phase = e.getIntegerValueField(.scrollWheelEventScrollPhase)
         let momentum = e.getIntegerValueField(.scrollWheelEventMomentumPhase)
-        var kind = SmoothScrollRules.kind(continuous: e.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
+        let kind = SmoothScrollRules.kind(continuous: e.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
                                           phase: phase, momentum: momentum,
                                           scrollCount: e.getIntegerValueField(.scrollWheelEventScrollCount),
                                           sinceGesture: now - lastGesture)
@@ -339,12 +350,13 @@ final class SmoothScroll: NSObject {
         let lx = Double(e.getIntegerValueField(.scrollWheelEventDeltaAxis2))
         let fy = e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
         let fx = e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
-        // 다른 프로그램이 만든 고해상도 휠 이벤트: 휠 칸을 그대로 다시 보낸 것(마우스 앱)은 휠 한 칸으로 다루고,
-        // 이미 잘게 나눈 것(화면 공유, 다른 부드러운 스크롤 앱)은 그대로 둔다
-        if kind == .fineWheel, e.getIntegerValueField(.eventSourceUnixProcessID) != 0 {
-            guard SmoothScrollRules.repostedNotch(line: ly, fixed: fy) || SmoothScrollRules.repostedNotch(line: lx, fixed: fx)
-            else { cancel(); return false }
-            kind = .notch
+        // 다른 프로그램이 만든 고해상도 휠 이벤트: 휠 칸을 그대로 다시 보낸 것(마우스 앱)은 그 픽셀 거리 그대로 부드럽게 하고,
+        // 이미 잘게 나눈 것(화면 공유, 다른 부드러운 스크롤 앱)은 그대로 둔다.
+        // 거리는 마우스 앱이 정한 것(Logi Options+는 한 칸에 10~13pt, 빨리 돌리면 더 크게)을 따른다: Vorssaint도 그렇다.
+        // (1.9.10은 한 칸을 40pt로 바꿔 Logi 마우스에서 4~5배 멀리, 빠르게 갔다. 2026-12-21 같은 입력으로 Vorssaint와 재어 고쳤다.)
+        if kind == .fineWheel, e.getIntegerValueField(.eventSourceUnixProcessID) != 0,
+           !SmoothScrollRules.repostedNotch(line: ly, fixed: fy), !SmoothScrollRules.repostedNotch(line: lx, fixed: fx) {
+            cancel(); return false
         }
         let py = Double(e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
         let px = Double(e.getIntegerValueField(.scrollWheelEventPointDeltaAxis2))
@@ -364,8 +376,8 @@ final class SmoothScroll: NSObject {
         }
         latch = (pid, window, flags, at)          // 움직임은 바로 앞 칸에서부터 잰다 (굴리며 마우스를 옮겨도 끊기지 않게)
         template = e.copy()
-        y.add(px: moved.v, lines: swap ? 0 : ly, fixed: swap ? 0 : fy)
-        x.add(px: moved.h, lines: swap ? ly : lx, fixed: swap ? fy : fx)
+        y.add(px: moved.v * feel.gain, lines: swap ? 0 : ly, fixed: swap ? 0 : fy)
+        x.add(px: moved.h * feel.gain, lines: swap ? ly : lx, fixed: swap ? fy : fx)
         startClock()
         return true
     }
@@ -425,7 +437,7 @@ final class SmoothScroll: NSObject {
         guard running else { return }
         let dt = now - lastFrame
         lastFrame = now
-        let fy = y.step(dt, tau: tau), fx = x.step(dt, tau: tau)
+        let fy = y.step(dt, feel: feel), fx = x.step(dt, feel: feel)
         if fy.pt != 0 || fx.pt != 0 || fy.line != 0 || fx.line != 0 {
             post(fy, fx)
         } else if !y.idle || !x.idle {
@@ -461,7 +473,7 @@ final class SmoothScroll: NSObject {
     // MARK: 시험용 (화면, 이벤트 없이 미끄러짐만 계산)
 
     /// 휠 한 칸들을 times(초)에 넣고 fps로 돌렸을 때 프레임마다 보내는 픽셀. 자동 시험이 쓴다.
-    static func simulate(notches: [(at: Double, px: Double)], fps: Double, until end: Double, tau: Double = GlideAxis.tau) -> [(t: Double, pt: Int64)] {
+    static func simulate(notches: [(at: Double, px: Double)], fps: Double, until end: Double, feel: GlideFeel = .normal) -> [(t: Double, pt: Int64)] {
         var axis = GlideAxis()
         var out: [(Double, Int64)] = []
         var pending = notches.sorted { $0.at < $1.at }
@@ -470,11 +482,11 @@ final class SmoothScroll: NSObject {
         while t <= end {
             while let n = pending.first, n.at <= t + 1e-9 {
                 pending.removeFirst()
-                axis.add(px: n.px, lines: n.px > 0 ? 1 : -1, fixed: n.px > 0 ? 1 : -1)
+                axis.add(px: n.px * feel.gain, lines: n.px > 0 ? 1 : -1, fixed: n.px > 0 ? 1 : -1)
                 if !running { running = true; last = t - 1.0 / 60 }
             }
             if running {
-                let s = axis.step(t - last, tau: tau); last = t
+                let s = axis.step(t - last, feel: feel); last = t
                 if s.pt != 0 { out.append((t, s.pt)) }
                 if axis.idle { running = false }
             }

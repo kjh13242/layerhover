@@ -25,7 +25,7 @@ func runScrollAwakeSelfTests(_ check: (String, Bool) -> Void) {
     check("고해상도 휠은 픽셀 값 그대로 (없으면 고정소수 × 10)",
           R.pixels(kind: .fineWheel, line: 0, fixed: 0.3, point: 3) == 3 && R.pixels(kind: .fineWheel, line: 0, fixed: 0.3, point: 0) == 3
           && R.pixels(kind: .gesture, line: 1, fixed: 1, point: 10) == 0)
-    check("마우스 앱(Logi Options+)이 다시 보낸 휠 칸은 한 칸으로 부드럽게 하고, 이미 잘게 나눈 것은 그대로 둔다",
+    check("마우스 앱(Logi Options+)이 다시 보낸 휠 칸은 그 거리 그대로 부드럽게 하고, 이미 잘게 나눈 것은 그대로 둔다",
           R.repostedNotch(line: 1, fixed: 1) && R.repostedNotch(line: -10, fixed: -10) && R.repostedNotch(line: -5, fixed: -6)
           && !R.repostedNotch(line: 0, fixed: 0.4) && !R.repostedNotch(line: -1, fixed: -0.7)
           && !R.repostedNotch(line: 1, fixed: 1.3) && !R.repostedNotch(line: 0, fixed: 0))
@@ -61,10 +61,14 @@ func runScrollAwakeSelfTests(_ check: (String, Bool) -> Void) {
     let back = SmoothScroll.simulate(notches: [(0, -40), (0.06, 40)], fps: 120, until: 1)
     check("반대로 굴리면 남은 것을 버리고 바로 반대로 간다",
           back.filter { $0.t >= 0.06 }.allSatisfy { $0.pt > 0 } && total(back.filter { $0.t >= 0.06 }) == 40)
-    let light = SmoothScroll.simulate(notches: [(0, 40)], fps: 120, until: 1, tau: GlideAxis.feels[0])
-    let strong = SmoothScroll.simulate(notches: [(0, 40)], fps: 120, until: 1, tau: GlideAxis.feels[2])
-    check("부드러운 정도: 약하게는 짧게, 강하게는 길게 미끄러지고 거리는 같다",
-          total(light) == 40 && total(strong) == 40 && (light.last?.t ?? 9) < end120 && (strong.last?.t ?? 0) > end120)
+    let light = SmoothScroll.simulate(notches: [(0, 40)], fps: 120, until: 1, feel: GlideAxis.feels[0])
+    let strong = SmoothScroll.simulate(notches: [(0, 40)], fps: 120, until: 1, feel: GlideAxis.feels[2])
+    check("부드러운 정도: 약하게는 짧게 같은 거리를, 강하게는 길게 미끄러지며 관성으로 30% 더 간다",
+          total(light) == 40 && total(strong) == 52 && (light.last?.t ?? 9) < end120 && (strong.last?.t ?? 0) > end120)
+    // Logi 마우스의 한 칸(10pt)에서도 단계마다 끝나는 시간이 뚜렷이 다르다 (예전엔 0.11, 0.14, 0.16초로 거의 같았다)
+    let ends = GlideAxis.feels.map { SmoothScroll.simulate(notches: [(0, 10)], fps: 120, until: 2, feel: $0).last?.t ?? 0 }
+    check("작은 칸(Logi 10pt)에서도 약하게, 보통, 강하게가 뚜렷이 다르다 (끝나는 시간이 1.5배 넘게 차이)",
+          ends[1] > ends[0] * 1.5 && ends[2] > ends[1] * 1.5)
     var a = GlideAxis()
     a.add(px: -40, lines: -1, fixed: -1)
     var lines: Int64 = 0, fixed = 0.0, frames = 0
@@ -72,7 +76,7 @@ func runScrollAwakeSelfTests(_ check: (String, Bool) -> Void) {
     check("줄 값과 고정소수 값도 나눠 보내 합이 원래 한 칸과 같다 (옛 앱도 한 칸 간다)", lines == -1 && abs(fixed + 1) < 1e-9 && a.idle)
     var b = GlideAxis()
     check("멈춘 뒤 한참 지나 온 첫 프레임도 0.05초만큼만 간다",
-          { b.add(px: 400, lines: 10, fixed: 10); return b.step(5).pt }() == Int64((400 * (1 - exp(-0.05 / GlideAxis.tau))).rounded(.towardZero)))
+          { b.add(px: 400, lines: 10, fixed: 10); return b.step(5).pt }() == Int64((400 * (1 - exp(-0.05 / GlideFeel.normal.tau))).rounded(.towardZero)))
 
     print("\n잠자기 막기")
     typealias K = KeepAwakeRules

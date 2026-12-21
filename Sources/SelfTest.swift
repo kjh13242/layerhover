@@ -326,6 +326,13 @@ func runSelfTests() -> Bool {
           && ChromeBar.canHide(cbNewTab, newTabSeen: true, shownByUs: true))
     check("새 탭에서 주소를 입력 중이면 아직 새 탭으로 본다", !ChromeBar.canHide(cbTyping, newTabSeen: true, shownByUs: false))
     check("다른 페이지에서 주소를 입력 중이면 접는다", ChromeBar.canHide(cbTyping, newTabSeen: false, shownByUs: false))
+    var cbExtTab = cbHidden; cbExtTab.onNewTab = true
+    check("확장 프로그램이 바꾼 새 탭(주소창이 비고 바가 없다)은 보통 페이지처럼 다룬다 (누른 뒤 확인한다)",
+          !ChromeBar.newTabLike(cbExtTab, newTabSeen: false) && ChromeBar.newTabLike(cbNewTab, newTabSeen: false)
+          && !ChromeBar.forcedNewTab(cbExtTab) && ChromeBar.forcedNewTab(cbNewTab))
+    check("확장 프로그램 새 탭에서 펼쳐 봐도 바가 안 나오는 브라우저(Aside)는 배운 뒤 그런 탭에서 누르지 않는다",
+          !ChromeBar.skipShowOnBlank(cbExtTab, learned: false) && ChromeBar.skipShowOnBlank(cbExtTab, learned: true)
+          && !ChromeBar.skipShowOnBlank(cbHidden, learned: true) && !ChromeBar.skipShowOnBlank(cbNewTab, learned: true))
     check("창 테두리가 3pt 안에서 같으면 같은 창", ChromeBar.same(cbShown.window, cbShown.window.insetBy(dx: 1, dy: 1))
           && !ChromeBar.same(cbShown.window, CGRect(x: 0, y: 30, width: 1500, height: 900)))
     var cdInstant = ChromeBar.Decider(); cdInstant.rest = ChromeBar.ShowSpeed.instant.rest
