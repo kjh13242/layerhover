@@ -109,6 +109,12 @@ enum SmoothScrollRules {
         return .fineWheel
     }
 
+    /// 다른 프로그램이 휠 칸을 그대로 다시 보낸 것 (Logi Options+ 같은 마우스 앱): 연속 표시가 붙어도 줄 수가 있고
+    /// 고정소수 값이 딱 떨어진다. 이미 부드럽게 나눈 이벤트는 고정소수 값이 소수로 쪼개져 온다.
+    static func repostedNotch(line: Double, fixed: Double) -> Bool {
+        line != 0 && abs(fixed) >= 1 && abs(fixed - fixed.rounded()) < 0.001
+    }
+
     /// 한 축의 픽셀 거리. 휠 한 칸: 고정소수 값(가속이 들어 있다, 없으면 줄 수) × 40. 고해상도 휠: 픽셀 값 그대로 (없으면 고정소수 × 10)
     static func pixels(kind: Kind, line: Double, fixed: Double, point: Double) -> Double {
         switch kind {
@@ -318,7 +324,7 @@ final class SmoothScroll: NSObject {
         stampUnits(e.timestamp)
         let phase = e.getIntegerValueField(.scrollWheelEventScrollPhase)
         let momentum = e.getIntegerValueField(.scrollWheelEventMomentumPhase)
-        let kind = SmoothScrollRules.kind(continuous: e.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
+        var kind = SmoothScrollRules.kind(continuous: e.getIntegerValueField(.scrollWheelEventIsContinuous) != 0,
                                           phase: phase, momentum: momentum,
                                           scrollCount: e.getIntegerValueField(.scrollWheelEventScrollCount),
                                           sinceGesture: now - lastGesture)
@@ -329,13 +335,17 @@ final class SmoothScroll: NSObject {
         if e.flags.contains(.maskControl) { cancel(); return false }
         let pid = pid_t(truncatingIfNeeded: e.getIntegerValueField(.eventTargetUnixProcessID))
         if pid == getpid() || excluded.contains(pid) { cancel(); return false }
-        // 고해상도 휠처럼 보여도 다른 프로그램이 만든 것(화면 공유, 다른 부드러운 스크롤 앱)은 이미 부드럽다: 그대로 둔다
-        if kind == .fineWheel, e.getIntegerValueField(.eventSourceUnixProcessID) != 0 { cancel(); return false }
-
         let ly = Double(e.getIntegerValueField(.scrollWheelEventDeltaAxis1))
         let lx = Double(e.getIntegerValueField(.scrollWheelEventDeltaAxis2))
         let fy = e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
         let fx = e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
+        // 다른 프로그램이 만든 고해상도 휠 이벤트: 휠 칸을 그대로 다시 보낸 것(마우스 앱)은 휠 한 칸으로 다루고,
+        // 이미 잘게 나눈 것(화면 공유, 다른 부드러운 스크롤 앱)은 그대로 둔다
+        if kind == .fineWheel, e.getIntegerValueField(.eventSourceUnixProcessID) != 0 {
+            guard SmoothScrollRules.repostedNotch(line: ly, fixed: fy) || SmoothScrollRules.repostedNotch(line: lx, fixed: fx)
+            else { cancel(); return false }
+            kind = .notch
+        }
         let py = Double(e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
         let px = Double(e.getIntegerValueField(.scrollWheelEventPointDeltaAxis2))
         let shift = e.flags.contains(.maskShift)

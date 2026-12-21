@@ -25,6 +25,10 @@ func runScrollAwakeSelfTests(_ check: (String, Bool) -> Void) {
     check("고해상도 휠은 픽셀 값 그대로 (없으면 고정소수 × 10)",
           R.pixels(kind: .fineWheel, line: 0, fixed: 0.3, point: 3) == 3 && R.pixels(kind: .fineWheel, line: 0, fixed: 0.3, point: 0) == 3
           && R.pixels(kind: .gesture, line: 1, fixed: 1, point: 10) == 0)
+    check("마우스 앱(Logi Options+)이 다시 보낸 휠 칸은 한 칸으로 부드럽게 하고, 이미 잘게 나눈 것은 그대로 둔다",
+          R.repostedNotch(line: 1, fixed: 1) && R.repostedNotch(line: -10, fixed: -10) && R.repostedNotch(line: -5, fixed: -6)
+          && !R.repostedNotch(line: 0, fixed: 0.4) && !R.repostedNotch(line: -1, fixed: -0.7)
+          && !R.repostedNotch(line: 1, fixed: 1.3) && !R.repostedNotch(line: 0, fixed: 0))
     check("⇧를 누른 채 세로로만 오면 가로로 옮기고, 이미 가로면 그대로",
           R.axes(vertical: 40, horizontal: 0, shift: true) == (0, 40) && R.axes(vertical: 0, horizontal: 40, shift: true) == (0, 40)
           && R.axes(vertical: 40, horizontal: 0, shift: false) == (40, 0))
