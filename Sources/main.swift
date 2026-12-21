@@ -3608,7 +3608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // 부드러운 스크롤 (권한이 없으면 생길 때까지 기다렸다 깐다), 잠자기 막기 (업데이트로 다시 켜졌으면 남은 시간을 이어 간다)
         SmoothScroll.shared.setFeel(defaults.integer(forKey: "scrollFeel"))
         SmoothScroll.shared.setEnabled(defaults.bool(forKey: "smoothScroll"))
-        KeepAwake.shared.onChange = { [weak self] in self?.syncMenuModel() }
+        KeepAwake.shared.onChange = { [weak self] in self?.refreshIcon() }   // 메뉴 막대 아이콘 색도 같이 바뀐다
         KeepAwake.shared.restore()
 
         // 0.04초마다 확인한다. Figma가 뒤에 있을 때는 할 일이 거의 없으므로 6번에 한 번(약 0.25초)만 돈다.
@@ -3873,6 +3873,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
             screenAwake: player.screenAwake))
+        // 잠자기 막기 중에는 아이콘을 패널의 켜진 칸과 같은 파랑으로 칠한다 (끝나면 메뉴 막대 기본 색으로 돌아간다)
+        player.tint = KeepAwake.shared.isOn ? MarkPlayer.activeTint : nil
         syncMenuModel()
     }
 
@@ -3895,9 +3897,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 날씨 아이콘 옆 온도. nil 이면 아이콘만 (정사각형 칸).
     private func updateStatusTitle(_ text: String?, placeholder: Bool = false) {
         guard let button = statusItem.button else { return }
+        let awake = KeepAwake.shared.isOn
         // 설명과 도움말은 아래 거르기 전에 맞춘다: 값이 없는 상태(묻는 중, 받는 중, 꺼짐, 실패)는 모두 같은 "–°" 라 걸러져서 첫 상태에 멈춰 있었다
         let status = WeatherService.shared.statusLine
-        let label = text.map { placeholder ? (status.isEmpty ? "Layerhover" : "Layerhover, " + status) : "Layerhover, \(WeatherService.shared.conditionName) \($0)" } ?? "Layerhover"
+        var label = text.map { placeholder ? (status.isEmpty ? "Layerhover" : "Layerhover, " + status) : "Layerhover, \(WeatherService.shared.conditionName) \($0)" } ?? "Layerhover"
+        if awake { label += ", " + L("잠자기 막기 중", "Keeping awake") }
         if button.accessibilityLabel() != label { button.setAccessibilityLabel(label) }
         let tip = placeholder ? status : "Layerhover"
         if button.toolTip != tip { button.toolTip = tip }

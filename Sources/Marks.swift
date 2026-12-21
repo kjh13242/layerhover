@@ -331,6 +331,17 @@ final class MarkPlayer {
 
     var isAnimating: Bool { if case .animate = display { return true }; return false }
 
+    /// 무언가 켜져 있는 동안(잠자기 막기) 아이콘에 입히는 색: 패널에서 켜진 칸의 파랑 (#0D99FF)
+    static let activeTint = NSColor(srgbRed: 0x0D / 255.0, green: 0x99 / 255.0, blue: 0xFF / 255.0, alpha: 1)
+    /// nil 이면 메뉴 막대 기본 색. 멈춘 그림은 버튼이, 움직이는 그림은 위에 얹은 뷰가 칠한다.
+    var tint: NSColor? {
+        didSet { guard tint != oldValue else { return }; applyTint() }
+    }
+    private func applyTint() {
+        button?.contentTintColor = tint
+        sprite?.color = tint ?? .labelColor
+    }
+
     func update(_ inputs: MarkRules.Inputs) {
         let next = MarkRules.decide(inputs)
         guard next != display else { return }
@@ -356,6 +367,7 @@ final class MarkPlayer {
                 return v
             }()
             sprite = view
+            view.color = tint ?? .labelColor
             relayout()
             view.isHidden = false
             view.show(s.strips, frames: s.frames, fps: library.fps, playing: true)
