@@ -37,6 +37,7 @@ struct LiquidGlass<S: Shape>: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.lhPanelGlass) private var panelGlass
     @Environment(\.lhHaloReport) private var haloOn
+    @Environment(\.lhGlassLight) private var glassLight
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
@@ -100,7 +101,7 @@ struct LiquidGlass<S: Shape>: ViewModifier {
             shape.fill(tint.map { $0.opacity(strength > 0.7 ? 0.9 : dark ? 0.32 : 0.22) }
                        ?? Color(nsColor: .windowBackgroundColor).opacity(hovered ? 0.05 : 0.22))
             if hovered { shape.fill(Color.primary.opacity(0.05)) }
-            GlassLightView(shape: shape)
+            if glassLight { GlassLightView(shape: shape) }
         }
     }
 }
@@ -124,6 +125,9 @@ enum GlassLight {
     /// shade: 보통 겹치기 (검은 막 — 테두리 밖 어두운 선, 빛 띠의 대비 줄임), light: 더하기(plusLighter)로 얹는 빛
     struct Layers { let shade: CGImage; let light: CGImage }
     private static var cache: [Key: Layers] = [:]
+    static let cacheLimit = 64
+    /// 지금 캐시에 든 모양 수 (자동 시험용)
+    static var cachedCount: Int { cache.count }
     static let scale = 2
     /// 모양 밖으로 그리는 폭 (pt): 테두리 바깥 어두운 선(lineOut)이 여기 들어간다
     static let pad: CGFloat = 1
@@ -274,6 +278,8 @@ enum GlassLight {
         }
         guard let si = make(&shade), let li = make(&light) else { return nil }
         let layers = Layers(shade: si, light: li)
+        // 캐시는 한도까지만 (쓰는 모양은 보통 열 몇 가지라, 넘치면 다 비우고 다시 채운다)
+        if cache.count >= cacheLimit { cache.removeAll(keepingCapacity: true) }
         cache[key] = layers
         return layers
     }
@@ -323,8 +329,9 @@ struct GlassLightView<S: Shape>: View {
 struct GlassKeyStyle<S: Shape>: ButtonStyle {
     let shape: S
     var tint: Color? = nil
+    var strength: Double = 0.5     // 색 유리의 진하기 (주요 단추 0.9)
     func makeBody(configuration: Configuration) -> some View {
-        GlassKeyBody(configuration: configuration, shape: shape, tint: tint)
+        GlassKeyBody(configuration: configuration, shape: shape, tint: tint, strength: strength)
     }
 }
 
@@ -332,17 +339,26 @@ private struct GlassKeyBody<S: Shape>: View {
     let configuration: ButtonStyle.Configuration
     let shape: S
     let tint: Color?
+    let strength: Double
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.lhPanelOpen) private var panelOpen
+    @Environment(\.lhTileLook) private var look
     var body: some View {
         configuration.label
+            .opacity(look == .lifted ? 0.5 : 1)
             // 마우스를 올리면 유리 안쪽이 살짝 밝아진다 (유리 위에 덧대지 않고 유리 속 내용으로 그린다)
-            .background { if useSystemGlass && enabled && (hovering || configuration.isPressed) {
+            .background { if useSystemGlass && enabled && look == .normal && (hovering || configuration.isPressed) {
                 shape.fill(Color.primary.opacity(configuration.isPressed ? 0.12 : 0.07)) } }
+            // 칸을 옮길 때 누른 칸은 흰색 29%만큼 밝아진다 (TileArrange.swift, 같은 바탕에서 잰 제어 센터 값).
+            // 집은 칸은 평소 칸과 같은 유리에 기호와 글자만 50% (어두워 보이는 것은 밑의 구멍 때문이다)
+            .background { if look == .pressed { shape.fill(Color.white.opacity(0.29)) } }
             .contentShape(shape)
-            .liquidGlass(shape, tint: tint, interactive: enabled, hovered: hovering && enabled)
+            .liquidGlass(shape, tint: tint, strength: strength, interactive: enabled && look == .normal, hovered: hovering && enabled && look == .normal)
             .scaleEffect(!useSystemGlass && configuration.isPressed ? 0.97 : 1)
             .onHover { hovering = $0 }
+            // 패널은 숨기기만 해서 닫힐 때 마우스가 떠난 것이 전해지지 않는다
+            .onChange(of: panelOpen) { if !$0 { hovering = false } }
             .animation(.easeOut(duration: 0.12), value: hovering)
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
@@ -358,11 +374,15 @@ private struct DiscKeyBody: View {
     let configuration: ButtonStyle.Configuration
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.lhPanelOpen) private var panelOpen
+    @Environment(\.lhTileLook) private var look
     var body: some View {
         configuration.label
+            .opacity(look == .lifted ? 0.5 : 1)
             .brightness(!enabled ? 0 : configuration.isPressed ? -0.1 : hovering ? 0.05 : 0)
             .scaleEffect(enabled && configuration.isPressed ? 0.92 : 1)
             .onHover { hovering = $0 }
+            .onChange(of: panelOpen) { if !$0 { hovering = false } }
             .animation(.easeOut(duration: 0.12), value: hovering)
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
@@ -392,6 +412,14 @@ private struct GlassSegmentBody: View {
 private struct PanelGlassKey: EnvironmentKey { static let defaultValue = false }
 /// 이 유리 조각의 자리를 패널 뒤 흐림에 알릴지 (세부 화면이 다 펼쳐져 가려진 칸들은 알리지 않는다)
 private struct HaloReportKey: EnvironmentKey { static let defaultValue = true }
+/// 메뉴 막대 패널이 떠 있는지 (패널 밖 창에서는 늘 true). 닫힐 때 단추의 마우스 올림 모습을 지운다
+private struct PanelOpenKey: EnvironmentKey { static let defaultValue = true }
+/// 칸을 옮길 때의 모습 (TileArrange.swift)
+enum TileLook { case normal, pressed, lifted }
+private struct TileLookKey: EnvironmentKey { static let defaultValue = TileLook.normal }
+/// 유리 두께의 빛(GlassLight)을 그릴지 (macOS 13–25). 크기가 매 화면 바뀌는 동안(칸 → 세부 화면)은 끈다:
+/// 화면마다 새 크기의 그림을 계산하느라 움직임이 끊기고 캐시가 불어났다
+private struct GlassLightKey: EnvironmentKey { static let defaultValue = true }
 extension EnvironmentValues {
     var lhPanelGlass: Bool {
         get { self[PanelGlassKey.self] }
@@ -400,6 +428,18 @@ extension EnvironmentValues {
     var lhHaloReport: Bool {
         get { self[HaloReportKey.self] }
         set { self[HaloReportKey.self] = newValue }
+    }
+    var lhPanelOpen: Bool {
+        get { self[PanelOpenKey.self] }
+        set { self[PanelOpenKey.self] = newValue }
+    }
+    var lhGlassLight: Bool {
+        get { self[GlassLightKey.self] }
+        set { self[GlassLightKey.self] = newValue }
+    }
+    var lhTileLook: TileLook {
+        get { self[TileLookKey.self] }
+        set { self[TileLookKey.self] = newValue }
     }
 }
 

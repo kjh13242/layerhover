@@ -8,6 +8,7 @@
 //  - 바꿔 끼울 수 없는 자리(격리된 채 연 앱, 쓸 수 없는 폴더)면 받지 않고 그 까닭을 설정에 보인다.
 //  - 바꿔 끼우다 실패하면 지금 앱을 그대로 되돌려 둔다 (지우지 않는다). 옛 버전으로 다시 켜졌으면
 //    그 버전은 하루 동안 다시 자동 설치하지 않는다 (끝없이 다시 시작하지 않게).
+//    받은 앱의 서명이나 버전이 맞지 않을 때도 그 버전은 하루 동안 다시 받지 않는다.
 //  - 확인에 실패하면 1시간 뒤에 다시 확인한다. 잠자기에서 깨어나면 확인할 때가 됐는지 본다.
 //  - 보내는 것은 GitHub에 최신 릴리스를 묻는 요청뿐이다 (사용자 정보 없음).
 //    GitHub API는 같은 IP에서 시간당 60번까지라 회사처럼 여럿이 한 IP를 쓰면 막힐 수 있다:
@@ -16,7 +17,8 @@
 import AppKit
 import Security
 
-struct UpdateFailure: Error { let why: String; init(_ w: String) { why = w } }
+/// lasting: 다시 받아도 똑같이 실패할 까닭 (서명, 버전이 맞지 않음 등)
+struct UpdateFailure: Error { let why: String; let lasting: Bool; init(_ w: String, lasting: Bool = false) { why = w; self.lasting = lasting } }
 
 final class Updater {
     static let shared = Updater()
@@ -47,11 +49,17 @@ final class Updater {
     private var timer: Timer?
     private var pending: (version: String, url: URL)?
     private var waitTimer: Timer?
+    /// 받아서 확인까지 마쳤지만, 그동안 Figma로 돌아와 아직 바꿔 끼우지 않은 앱 (임시 폴더에 있다)
+    private var ready: (version: String, app: URL)?
 
     private let defaults = UserDefaults.standard
     var autoInstall: Bool {
         get { defaults.object(forKey: "autoUpdate") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "autoUpdate"); if newValue, let p = pending { install(p.version, p.url) } }
+        set {
+            defaults.set(newValue, forKey: "autoUpdate")
+            if newValue, let p = pending { install(p.version, p.url) }
+            if !newValue { stopWaitingForFigma() }   // 끄면 Figma가 비키길 기다리던 자동 설치도 그만둔다
+        }
     }
 
     var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
@@ -60,6 +68,7 @@ final class Updater {
     func start() {
         guard timer == nil else { return }
         noteRelaunchResult()
+        DispatchQueue.global(qos: .utility).async { Self.removeLeftovers() }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Self.testing ? 3 : 60)) { [weak self] in self?.check() }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
         // 잠자기에서 깨어나면 (네트워크가 돌아올 때까지 잠깐 기다렸다가) 확인할 때가 됐는지 본다
@@ -103,6 +112,7 @@ final class Updater {
     /// 확인 결과: 최신 버전과 그 zip 주소 (최신 릴리스에 zip이 아직 없으면 nil)
     private func found(_ version: String, _ url: URL?) {
         markChecked()
+        stopWaitingForFigma()   // 기다리던 것은 (더 새 버전이 나왔을 수도 있으니) 아래에서 다시 정한다
         guard Self.isNewer(version, than: currentVersion), let url else { state = .upToDate; return }
         log("update: \(version) available")
         pending = (version, url)
@@ -218,30 +228,95 @@ final class Updater {
 
     private func install(_ version: String, _ url: URL, force: Bool = false) {
         if case .installing = state { return }
+        // 임시(ad-hoc) 서명 앱은 받은 앱의 서명이 절대 맞지 않는다: 저절로 받지 않는다 (직접 누른 경우는 해 본다)
+        if !force, Self.adhocSigned {
+            log("update: ad-hoc signed; not installing \(version) on its own")
+            return
+        }
         if let why = Self.cannotReplaceReason() {
             log("update: cannot replace \(Bundle.main.bundleURL.path)")
             state = .failed(why)
             return
         }
         // Figma를 쓰는 중이면 끼어들지 않는다 (직접 누른 경우는 바로)
-        if !force, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == figmaBundleID {
-            waitTimer?.invalidate()
-            waitTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: false) { [weak self] _ in self?.install(version, url) }
+        if !force, Self.figmaFront {
+            waitForFigma { [weak self] in self?.install(version, url) }
             return
         }
+        stopWaitingForFigma()
         state = .installing(version)
-        URLSession.shared.downloadTask(with: url) { [weak self] file, _, error in
-            var result: Result<URL, UpdateFailure>
-            if let file { result = Self.prepare(zip: file, version: version) } else { result = .failure(UpdateFailure("download \((error as NSError?)?.code ?? -1)")) }
+        let held = ready?.version == version ? ready?.app : nil
+        if let r = ready, held == nil { Self.discard(r.app) }
+        ready = nil
+        let finish: (Result<URL, UpdateFailure>) -> Void = { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch result {
-                case .success(let app): self.replaceAndRelaunch(with: app, version: version)
+                case .success(let app):
+                    // 받는 동안 Figma로 돌아왔으면 (또는 자동 업데이트를 껐으면) 지금 끝내지 않고, 받아 둔 채 기다린다
+                    if !force, Self.figmaFront || !self.autoInstall {
+                        log("update: \(version) ready; waiting")
+                        self.ready = (version, app)
+                        self.state = .available(version)
+                        if self.autoInstall { self.waitForFigma { [weak self] in self?.install(version, url) } }
+                        return
+                    }
+                    self.replaceAndRelaunch(with: app, version: version)
                 case .failure(let why):
                     log("update: install failed: \(why.why)")
+                    // 다시 받아도 똑같이 실패할 까닭이면 하루 동안 저절로 다시 받지 않는다 ('설치' 단추는 된다)
+                    if why.lasting { self.defaults.set(["version": version, "at": Date()], forKey: "updateFailed") }
                     self.state = .failed(L("업데이트를 설치하지 못했어요", "Couldn't install the update"))
                 }
             }
+        }
+        guard let held else { Self.download(url, version, finish); return }
+        // 받아 둔 앱은 다시 확인한다 (임시 폴더는 macOS가 비울 수 있다). 온전하지 않으면 새로 받는다
+        DispatchQueue.global(qos: .utility).async {
+            if Self.verify(held, version: version) == nil { finish(.success(held)) } else { Self.discard(held); Self.download(url, version, finish) }
+        }
+    }
+
+    private static var figmaFront: Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == figmaBundleID }
+
+    /// Figma를 쓰는 중이라 자동 설치를 미뤄 둔 동안 (설정에 '받는 중'이 아니라 '새 버전이 있어요'를 보인다)
+    private var waitingForFigma: Bool { waitTimer != nil }
+
+    /// 5분 뒤에 다시 해 본다. 그때 자동 업데이트가 꺼져 있으면 그만둔다.
+    private func waitForFigma(_ retry: @escaping () -> Void) {
+        let was = waitingForFigma
+        waitTimer?.invalidate()
+        waitTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.stopWaitingForFigma()
+            if self.autoInstall { retry() }
+        }
+        if !was { onChange?() }
+    }
+
+    private func stopWaitingForFigma() {
+        guard let t = waitTimer else { return }
+        t.invalidate()
+        waitTimer = nil
+        onChange?()
+    }
+
+    /// 지금 앱이 임시(ad-hoc) 서명인지 (요구 조건이 cdhash 라 어떤 새 빌드도 sameSigner 를 통과하지 못한다)
+    private static let adhocSigned: Bool = {
+        var me: SecCode?, meStatic: SecStaticCode?, info: CFDictionary?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+              SecCodeCopyStaticCode(me, [], &meStatic) == errSecSuccess, let meStatic,
+              SecCodeCopySigningInformation(meStatic, [], &info) == errSecSuccess,
+              let flags = ((info as? [String: Any])?[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value else { return false }
+        return flags & SecCodeSignatureFlags.adhoc.rawValue != 0
+    }()
+
+    /// zip을 받아 풀고 확인한다. 답이 200이 아니면 (없는 주소의 404 페이지 등) 풀지 않는다
+    private static func download(_ url: URL, _ version: String, _ done: @escaping (Result<URL, UpdateFailure>) -> Void) {
+        URLSession.shared.downloadTask(with: url) { file, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode
+            if let file, code == nil || code == 200 { done(prepare(zip: file, version: version)) }
+            else { done(.failure(UpdateFailure("download http=\(code ?? 0) err=\((error as NSError?)?.code ?? 0)"))) }
         }.resume()
     }
 
@@ -250,16 +325,45 @@ final class Updater {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("layerhover-update-\(UUID().uuidString)")
         do { try fm.createDirectory(at: dir, withIntermediateDirectories: true) } catch { return .failure(UpdateFailure("mkdir")) }
+        var ok = false
+        defer { if !ok { try? fm.removeItem(at: dir) } }   // 실패하면 푼 것을 남기지 않는다
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         p.arguments = ["-x", "-k", zip.path, dir.path]
         do { try p.run(); p.waitUntilExit() } catch { return .failure(UpdateFailure("ditto")) }
         guard p.terminationStatus == 0 else { return .failure(UpdateFailure("unzip")) }
         let candidates = [dir.appendingPathComponent("Layerhover/Layerhover.app"), dir.appendingPathComponent("Layerhover.app")]
-        guard let app = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else { return .failure(UpdateFailure("no app in zip")) }
-        guard Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version else { return .failure(UpdateFailure("version mismatch")) }
-        guard sameSigner(app) else { return .failure(UpdateFailure("signature does not match")) }
+        guard let app = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else { return .failure(UpdateFailure("no app in zip", lasting: true)) }
+        if let why = verify(app, version: version) { return .failure(why) }
+        ok = true
         return .success(app)
+    }
+
+    /// 앱이 이 앱과 같은 인증서로 서명된 그 버전인지. 아니면 그 까닭
+    private static func verify(_ app: URL, version: String) -> UpdateFailure? {
+        guard Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version else { return UpdateFailure("version mismatch", lasting: true) }
+        guard sameSigner(app) else { return UpdateFailure("signature does not match", lasting: true) }
+        return nil
+    }
+
+    /// 받은 앱이 든 임시 폴더 (layerhover-update-…). 그런 폴더 안이 아니면 nil
+    static func updateFolder(of app: URL) -> URL? {
+        var d = app
+        while d.pathComponents.count > 2, !d.lastPathComponent.hasPrefix("layerhover-update-") { d = d.deletingLastPathComponent() }
+        return d.lastPathComponent.hasPrefix("layerhover-update-") ? d : nil
+    }
+
+    /// 받은 앱을 든 임시 폴더째 지운다
+    private static func discard(_ app: URL) {
+        if let d = updateFolder(of: app) { try? FileManager.default.removeItem(at: d) }
+    }
+
+    /// 지난번에 받다 남은 임시 폴더를 지운다 (바꿔 끼우고 남은 빈 폴더, 받아 두고 끝내 쓰지 않은 앱)
+    private static func removeLeftovers() {
+        let fm = FileManager.default, tmp = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("layerhover-update-") {
+            try? fm.removeItem(at: tmp.appendingPathComponent(name))
+        }
     }
 
     /// 받은 앱이 지금 앱의 designated requirement(같은 번들 ID + 같은 인증서)를 만족하는지
@@ -310,7 +414,8 @@ final class Updater {
         case .idle: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? ""
         case .checking: return L("확인하는 중…", "Checking…")
         case .upToDate: return justUpdated.map { L("\($0)\(Self.ro($0)) 업데이트했어요", "Updated to \($0)") } ?? L("최신 버전이에요", "You're up to date")
-        case .available(let v): return autoInstall ? L("\(v) 받는 중…", "Getting \(v)…") : L("새 버전 \(v)\(Self.iGa(v)) 있어요", "Version \(v) is available")
+        // Figma가 비키길 기다리는 동안이나 저절로 받지 않는 앱이면 받는 중이 아니다
+        case .available(let v): return autoInstall && !waitingForFigma && !Self.adhocSigned ? L("\(v) 받는 중…", "Getting \(v)…") : L("새 버전 \(v)\(Self.iGa(v)) 있어요", "Version \(v) is available")
         case .installing(let v): return L("\(v) 설치하는 중… 곧 다시 시작해요", "Installing \(v)… restarting soon")
         case .failed(let why): return why
         }

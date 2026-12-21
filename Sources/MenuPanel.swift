@@ -283,19 +283,21 @@ struct FrostedBackdrop: View {
 
 /// 설정 창의 칸 (SettingsWindow.swift)
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case reveal, pages, chrome, menuBar, general, about
+    case reveal, pages, chrome, scroll, awake, menuBar, general, about
     var id: String { rawValue }
 }
 
 /// 패널 안에서 펼치는 세부 화면 (제어 센터에서 항목 이름을 누르면 옵션이 펼쳐지는 것과 같다)
 enum PanelDetail: Hashable {
-    case icon, reveal, chrome
+    case icon, reveal, chrome, scroll, awake
     /// 이 세부 화면이 커져 나오는 칸
     var tile: String {
         switch self {
         case .icon: return "icon"
         case .reveal: return "reveal"
         case .chrome: return "chrome"
+        case .scroll: return "scroll"
+        case .awake: return "awake"
         }
     }
 }
@@ -332,7 +334,18 @@ final class MenuModel: ObservableObject {
     @Published var chromeBar = true             // Chrome 북마크바 펼치기 (ChromeBar.swift)
     @Published var chromeShow: Int? = 1         // 펼치기 전 [바로|짧게|길게]
     @Published var chromeHide: Int? = 1         // 접기 전 [바로|짧게|길게]
-    @Published var chromeInstalled = true       // Chrome이 없으면 패널에 칸을 두지 않는다
+    @Published var chromeShortcutMissing = false   // 브라우저 메뉴에서 '북마크바 항상 표시'를 못 찾았다 (단축키가 바뀌어 있었다)
+    @Published var revealShortcutMissing = false   // Figma 보기 메뉴의 UI 보기/숨기기 단축키를 지웠다
+    @Published var smoothScroll = true          // 부드러운 스크롤 (SmoothScroll.swift)
+    @Published var scrollFeel: Int? = 1         // 부드러운 정도 [약하게|보통|강하게]
+    @Published var keepAwake = false            // 잠자기 막기 중 (KeepAwake.swift): 켜고 끄는 세션이라 처음엔 꺼져 있다
+    @Published var awakeNote = ""               // 잠자기 막기 칸 아래 줄 (남은 시간)
+    @Published var awakeMinutes: Int? = 1       // 시간 [30분|1시간|2시간|계속] (KeepAwakeRules.choices)
+    @Published var chromeInstalled = true {     // Chrome 기반 브라우저가 없으면 패널에 칸을 두지 않는다
+        didSet { tiles.setAvailable(Set(PanelTile.all.filter { $0 != "chrome" || chromeInstalled })) }
+    }
+    /// 패널 칸의 순서, 숨긴 칸, 편집 (TileArrange.swift)
+    let tiles = TileArranger()
     @Published var launchAtLogin = false
     @Published var settingsPane: SettingsPane = .reveal
     @Published var autoUpdate = true
@@ -365,6 +378,10 @@ final class MenuModel: ObservableObject {
         var toggleChromeBar: () -> Void = {}
         var setChromeShow: (Int) -> Void = { _ in }
         var setChromeHide: (Int) -> Void = { _ in }
+        var toggleSmoothScroll: () -> Void = {}
+        var setScrollFeel: (Int) -> Void = { _ in }
+        var toggleKeepAwake: () -> Void = {}
+        var setAwakeMinutes: (Int) -> Void = { _ in }
         var toggleLogin: () -> Void = {}
         var setLanguage: (String) -> Void = { _ in }
         var showGuide: () -> Void = {}
@@ -461,18 +478,18 @@ struct MenuPanelView: View {
         // 칸 둘레와 사이의 뒤 화면은 창이 깐 PanelHalo가 흐린다: 각 조각이 자기 자리를 알린다.
         ZStack(alignment: .topLeading) {
             grid
-                .background(GeometryReader { g in Color.clear.onAppear { gridHeight = g.size.height }
-                    .onChange(of: g.size.height) { gridHeight = $0 } })
+                .background(GeometryReader { g in Color.clear.onAppear { gridHeight = g.size.height; model.tiles.panelHeight = g.size.height }
+                    .onChange(of: g.size.height) { gridHeight = $0; model.tiles.panelHeight = $0 } })
                 .modifier(GridFade(progress: morph))
-                // 다 펼친 뒤에는 가려진 칸들이 뒤 흐림을 남기지 않게 한다
-                .environment(\.lhHaloReport, card == nil || morph < 0.999)
                 .allowsHitTesting(card == nil)
-            if detailSizes.count < 3 {
+            if detailSizes.count < 5 {
                 // 세부 화면 크기를 처음 한 번 미리 잰다 (보이지 않는다): 처음 열 때 카드가 커지는 도중에 목표가 바뀌지 않게
                 ZStack(alignment: .topLeading) {
                     menuBarDetail.fixedSize().background(sizeReader("icon"))
                     revealDetail.fixedSize().background(sizeReader("reveal"))
                     chromeDetail.fixedSize().background(sizeReader("chrome"))
+                    scrollDetail.fixedSize().background(sizeReader("scroll"))
+                    awakeDetail.fixedSize().background(sizeReader("awake"))
                 }
                 .hidden().allowsHitTesting(false).accessibilityHidden(true)
                 .environment(\.lhHaloReport, false)
@@ -495,6 +512,9 @@ struct MenuPanelView: View {
         .coordinateSpace(name: PanelHalo.space)
         .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
         .onChange(of: model.detail) { moveCard(to: $0) }
+        // 패널은 숨기기만 해서 닫힐 때 마우스가 떠난 것이 전해지지 않는다: 다시 열면 올림 모습이 남아 있었다.
+        // 닫힐 때만 지운다 (처음 그릴 때 지우면 --render-menu --hover 의 올림 모습이 사라진다)
+        .onChange(of: model.panelOpen) { if !$0 { hoveredTile = nil; hoveredRow = nil; hoveredMark = nil; model.tiles.panelClosed() } }
     }
 
     /// 칸의 이름 쪽을 누르면 그 칸이 제자리에서 커져 세부 화면이 된다 (nil 이면 첫 화면으로)
@@ -504,21 +524,29 @@ struct MenuPanelView: View {
         GeometryReader { g in Color.clear.onAppear { if detailSizes[key] == nil { detailSizes[key] = g.size } } }
     }
 
+    /// 움직임을 새로 걸 때마다 하나씩 는다: 끝맺는 예약은 그사이 다른 움직임이 걸리지 않았을 때만 뒷정리를 한다
+    @State private var morphGen = 0
+
     /// 제어 센터처럼: 튀지 않는 용수철(되튐 없음)로 열 때 0.34초, 닫을 때 0.3초쯤
     private func moveCard(to d: PanelDetail?) {
+        let gen = morphGen &+ 1
+        morphGen = gen
         guard model.panelOpen else {                      // 보이지 않을 때(패널을 다시 열 때)는 바로 맞춘다
-            card = d; morph = d == nil ? 0 : 1; return
+            card = d; morph = d == nil ? 0 : 1
+            // 열다가 바로 패널을 닫으면 끝맺는 예약이 건너뛰어져 '움직이는 중'이 남았다
+            if model.morphing { model.morphing = false }
+            return
         }
         hoveredTile = nil
         model.morphing = true
         if let d {
             card = d
             withAnimation(.spring(response: 0.34, dampingFraction: 1)) { morph = 1 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if model.detail == d { model.morphing = false } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if morphGen == gen { model.morphing = false } }
         } else {
             withAnimation(.spring(response: 0.3, dampingFraction: 1)) { morph = 0 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                guard model.detail == nil else { return }
+                guard morphGen == gen else { return }
                 card = nil
                 model.morphing = false
             }
@@ -536,6 +564,11 @@ struct MenuPanelView: View {
         case .chrome:
             pillLabel(title: chromeTitle, note: chromeNote) { chromeDisc }
                 .opacity(model.trusted ? 1 : 0.4)
+        case .scroll:
+            pillLabel(title: scrollTitle, note: scrollNote) { scrollDisc }
+                .opacity(model.trusted ? 1 : 0.4)
+        case .awake:
+            pillLabel(title: awakeTitle, note: awakeNote) { awakeDisc }
         }
     }
 
@@ -544,6 +577,8 @@ struct MenuPanelView: View {
         case .reveal: revealDetail
         case .icon: menuBarDetail
         case .chrome: chromeDetail
+        case .scroll: scrollDetail
+        case .awake: awakeDetail
         }
     }
 
@@ -555,21 +590,29 @@ struct MenuPanelView: View {
 
     private var grid: some View {
         VStack(alignment: .leading, spacing: MenuPanelView.gap) {
-            HStack(alignment: .top, spacing: MenuPanelView.gap) {
-                statusModule
-                // 오른쪽: 켜고 끄는 칸끼리 (패널 꺼내기, 작업 기록)
-                VStack(spacing: MenuPanelView.gap) { revealModule; activityModule }
-            }
+            // 권한 카드, 업데이트 줄, 알약은 옮기지 않는다. 권한 카드는 칸들 위에 둔다 (칸 자리가 바뀌어도 늘 먼저 보이게)
             if !model.trusted { permissionCard }
-            // 아래 줄: Figma 페이지 검색, 아이콘
-            HStack(spacing: MenuPanelView.gap) { pageModule; iconModule }
-            // Chrome 북마크바: 다른 앱을 다루는 칸이라 Figma, Layerhover 칸들 다음에 둔다
-            if model.chromeInstalled { chromeModule.frame(maxWidth: .infinity, alignment: .leading) }
+            // 칸들: 기본은 왼쪽 큰 칸, 오른쪽 켜고 끄는 칸 둘, 아래 줄 페이지 찾기와 아이콘, 그 아래 북마크바.
+            // 편집하거나 ⌘를 누른 채 끌어 자리를 바꾸고 숨길 수 있다 (TileArrange.swift)
+            TileAreaView(tiles: model.tiles) { id in AnyView(tileView(id)) }
             updateRow
-            // 맨 아래: 작은 알약(설정) 하나. 제어 센터의 '위젯 편집' 자리. 종료는 아이콘 우클릭 메뉴에 있다
-            settingsPill.frame(maxWidth: .infinity)
+            // 맨 아래: 작은 알약 '편집', '설정'. 제어 센터의 '제어 항목 편집' 자리. 종료는 아이콘 우클릭 메뉴에 있다
+            TilePills(tiles: model.tiles, settings: AnyView(settingsPill))
         }
         .frame(width: MenuPanelView.width)
+    }
+
+    @ViewBuilder private func tileView(_ id: String) -> some View {
+        switch id {
+        case "today": statusModule
+        case "reveal": revealModule
+        case "scroll": scrollModule
+        case "page": pageModule
+        case "icon": iconModule
+        case "chrome": chromeModule
+        case "awake": awakeModule
+        default: EmptyView()
+        }
     }
 
     /// 켜진(고른) 동그라미: 어두운 유리에선 흰 동그라미에 파란 기호, 밝은 유리에선 파란 동그라미에 흰 기호 (제어 센터와 같다)
@@ -635,13 +678,16 @@ struct MenuPanelView: View {
     private func splitTile<Disc: View>(id: String, title: String, note: String, isOn: Bool, dimmed: Bool = false,
                                        toggle: @escaping () -> Void, open: @escaping () -> Void,
                                        @ViewBuilder disc: () -> Disc) -> some View {
-        ZStack(alignment: .leading) {
+        let grown = card?.tile == id
+        return ZStack(alignment: .leading) {
             Button(action: open) {
-                pillLabel(title: title, note: note, chevron: hoveredTile == id) { Color.clear }
+                pillLabel(title: title, note: note, chevron: hoveredTile == id && !model.tiles.interactive) { Color.clear }
                     .opacity(dimmed ? 0.4 : 1)
             }
             .buttonStyle(GlassKeyStyle(shape: pill))
             .accessibilityLabel(L("\(title) 자세히", "\(title) details"))
+            .accessibilityValue(note)
+            .tileMoves(id, model.tiles)
             Button(action: toggle) {
                 disc().frame(width: 36, height: 36).contentShape(Circle())
                     .animation(.smooth(duration: 0.2), value: isOn)
@@ -651,14 +697,16 @@ struct MenuPanelView: View {
             .padding(.leading, 14)
             .accessibilityLabel(title)
             .accessibilityValue(isOn ? L("켬", "On") : L("끔", "Off"))
+            .tileMoves(id, model.tiles)
         }
         .onHover { hoverTile(id, $0) }
         .background(GeometryReader { g in
             Color.clear.preference(key: TileFramesKey.self, value: [id: g.frame(in: .named(PanelHalo.space))])
         })
         // 이 칸이 세부 화면으로 커져 있는 동안 자리는 커지는 유리가 맡는다
-        .opacity(card?.tile == id ? 0 : 1)
-        .environment(\.lhHaloReport, card?.tile != id)
+        .opacity(grown ? 0 : 1)
+        // 격자의 가림(GridFade)을 덮어쓰지 않고 더한다: 덮어쓰면 흐려진 칸이 세부 화면 아래에 흐림 자리를 남긴다
+        .transformEnvironment(\.lhHaloReport) { $0 = $0 && !grown }
     }
 
     private func symbolDisc(_ symbol: String, on: Bool = false, slashed: Bool = false) -> some View {
@@ -714,6 +762,7 @@ struct MenuPanelView: View {
                              : streaking ? L("쉬지 않고 \(streakMinutes)분", "\(streakMinutes) min without a break") : nil]
                             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(L("작업 시간 창을 열어요", "Opens the work time window"))
+        .tileMoves("today", model.tiles)
     }
 
     /// 적정 근무시간 막대: 칸 바탕 자체가 막대다. 제어 센터의 큰 밝기, 소리 막대처럼 아래에서부터 차오르고, 칸 모양으로 잘린다.
@@ -750,8 +799,8 @@ struct MenuPanelView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("손쉬운 사용 권한을 켜 주세요", "Turn on Accessibility permission"))
                     .font(.system(size: 13, weight: .bold)).foregroundStyle(titleStyle)
-                Text(L("Figma 패널과 Chrome 북마크바를 대신 접고 펼치는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
-                       "Used only to fold and reveal Figma's panels and Chrome's bookmarks bar. Layerhover restarts itself once it's on."))
+                Text(L("Figma 패널과 브라우저 북마크바를 대신 접고 펼치고, 마우스 휠을 부드럽게 하는 데만 써요.\n켜면 Layerhover가 스스로 다시 시작해요.",
+                       "Used only to fold and reveal Figma's panels and the browser's bookmarks bar, and to smooth the mouse wheel. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(noteStyle).lineSpacing(1.5).fixedSize(horizontal: false, vertical: true)
             }
             Button(action: model.actions.openAccessibility) {
@@ -776,6 +825,7 @@ struct MenuPanelView: View {
         .buttonStyle(GlassKeyStyle(shape: pill))
         .disabled(!canGo)
         .accessibilityLabel(L("Figma 페이지 찾기", "Find a Figma page"))
+        .tileMoves("page", model.tiles)
     }
 
     /// 2×1 아이콘: 동그라미 = 메뉴 막대 아이콘 보이기, 숨기기 (숨겨도 패널 꺼내기, 작업 기록은 그대로 돈다.
@@ -810,8 +860,10 @@ struct MenuPanelView: View {
     /// 이름 쪽 = 자세히 (속도, 꺼내는 곳). 권한이 없으면 누를 수 없으니 Figma 칸처럼 흐리게.
     private var revealModule: some View {
         let on = model.enabled
-        return splitTile(id: "reveal", title: L("패널 펼치기", "Edge Peek"), note: on ? L("켬", "On") : L("끔", "Off"),
-                         isOn: on, dimmed: !model.trusted,
+        let stuck = on && model.revealShortcutMissing   // 단축키가 없어 펼칠 수 없다: 흐리게, 아래 줄에 '단축키 확인'
+        return splitTile(id: "reveal", title: L("패널 펼치기", "Edge Peek"),
+                         note: !on ? L("끔", "Off") : stuck ? L("단축키 확인", "Check shortcut") : L("켬", "On"),
+                         isOn: on, dimmed: !model.trusted || stuck,
                          toggle: model.actions.toggleEnabled, open: { openDetail(.reveal) }) { revealDisc }
         .disabled(!model.trusted)
     }
@@ -823,25 +875,56 @@ struct MenuPanelView: View {
                 .offSlash(!on, length: 21, angle: 39))                                     // sidebar.left 잉크 17.5×14pt
     }
 
-    /// 2×1 작업 기록: 동그라미 = 기록 켜고 끄기 (채워지면 기록 중), 이름 쪽 = 자세히 (이번 주 작업 기록 창 — 패널에 담기엔 커서 창으로 연다)
-    private var activityModule: some View {
-        let on = model.workLog
-        return splitTile(id: "log", title: L("작업 시간", "Work Time"), note: on ? L("기록 중", "Recording") : L("끔", "Off"),
-                         isOn: on, toggle: model.actions.toggleWorkLog, open: model.actions.showSummary) {
-            symbolDisc("chart.bar.xaxis", on: on, slashed: !on)
-        }
+    /// 2×1 부드러운 스크롤: 동그라미 = 켜고 끄기, 이름 쪽 = 자세히 (부드러운 정도). 마우스 휠만 바뀌고 트랙패드는 그대로.
+    /// 휠 이벤트를 받으려면 손쉬운 사용 권한이 필요해서, 권한이 없으면 누를 수 없으니 흐리게. (1.9.9에서 '작업 시간' 칸 자리를 이어받았다:
+    /// 작업 시간 기록은 큰 칸과 설정 > 일반에 있다)
+    private var scrollModule: some View {
+        splitTile(id: "scroll", title: scrollTitle, note: scrollNote, isOn: model.smoothScroll, dimmed: !model.trusted,
+                  toggle: model.actions.toggleSmoothScroll, open: { openDetail(.scroll) }) { scrollDisc }
+        .disabled(!model.trusted)
     }
 
-    /// 2×1 북마크바: 동그라미 = Chrome 북마크바 펼치기 켜고 끄기, 이름 쪽 = 자세히 (기다리는 시간).
-    /// 아래 줄은 켜져 있으면 다루는 앱(Chrome), 꺼져 있으면 '끔'. 권한이 없으면 누를 수 없으니 흐리게.
+    private var scrollTitle: String { PanelTile.title("scroll") }      // 영어는 칸에 들어가게 짧게 (Scrolling)
+    private var scrollNote: String { model.smoothScroll ? L("켬", "On") : L("끔", "Off") }
+
+    private var scrollDisc: some View {
+        let on = model.smoothScroll
+        return Circle().fill(discFill(on))
+            .overlay(Image(systemName: "computermouse").font(.system(size: 15, weight: .semibold)).foregroundStyle(glyphColor(on))
+                .offSlash(!on, length: 21, angle: 52))                                    // computermouse 잉크가 세로로 길다
+    }
+
+    /// 2×1 잠자기 막기: 동그라미 = 지금부터 정한 시간 동안 켜기, 끄기 (채워지면 막는 중), 아래 줄 = 남은 시간, 이름 쪽 = 자세히 (시간).
+    /// 권한이 필요 없다. 켜고 끄는 세션이라 다른 칸과 달리 처음엔 꺼져 있다.
+    private var awakeModule: some View {
+        splitTile(id: "awake", title: awakeTitle, note: awakeNote, isOn: model.keepAwake,
+                  toggle: model.actions.toggleKeepAwake, open: { openDetail(.awake) }) { awakeDisc }
+    }
+
+    private var awakeTitle: String { L("잠자기 막기", "Keep Awake") }
+    private var awakeNote: String { model.keepAwake ? model.awakeNote : L("끔", "Off") }
+
+    private var awakeDisc: some View {
+        let on = model.keepAwake
+        return Circle().fill(discFill(on))
+            .overlay(Image(systemName: "cup.and.saucer").font(.system(size: 14, weight: .semibold)).foregroundStyle(glyphColor(on))
+                .offSlash(!on, length: 21, angle: 36))                                    // cup.and.saucer 잉크가 가로로 조금 길다
+    }
+
+    /// 2×1 북마크바: 동그라미 = 브라우저 북마크바 펼치기 켜고 끄기, 이름 쪽 = 자세히 (기다리는 시간).
+    /// 아래 줄은 켜져 있으면 '켬', 꺼져 있으면 '끔'. 권한이 없으면 누를 수 없으니 흐리게.
     private var chromeModule: some View {
-        splitTile(id: "chrome", title: chromeTitle, note: chromeNote, isOn: model.chromeBar, dimmed: !model.trusted,
+        splitTile(id: "chrome", title: chromeTitle, note: chromeNote, isOn: model.chromeBar,
+                  dimmed: !model.trusted || (model.chromeBar && model.chromeShortcutMissing),
                   toggle: model.actions.toggleChromeBar, open: { openDetail(.chrome) }) { chromeDisc }
         .disabled(!model.trusted)
     }
 
     private var chromeTitle: String { L("북마크바", "Bookmarks") }
-    private var chromeNote: String { model.chromeBar ? "Chrome" : L("끔", "Off") }
+    /// 브라우저 이름은 쓰지 않는다: Chrome 기반 브라우저 어디서나 같은 규칙이라 '켬', '끔'만 (패널 펼치기 칸과 같다)
+    private var chromeNote: String {
+        !model.chromeBar ? L("끔", "Off") : model.chromeShortcutMissing ? L("단축키 확인", "Check shortcut") : L("켬", "On")
+    }
 
     private var chromeDisc: some View {
         let on = model.chromeBar
@@ -953,7 +1036,7 @@ struct MenuPanelView: View {
     private var chromeDetail: some View {
         let speeds = [L("바로", "Instant"), L("짧게", "Short"), L("길게", "Long")]
         let onOff = [L("켬", "On"), L("끔", "Off")]
-        let title = L("Chrome 북마크바", "Bookmarks Bar")
+        let title = L("북마크바", "Bookmarks Bar")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 detailHeader(title)
@@ -969,6 +1052,59 @@ struct MenuPanelView: View {
             detailDivider
             linkRow(L("북마크바 설정…", "Bookmarks Bar Settings…")) {
                 model.settingsPane = .chrome
+                model.actions.showSettings()
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+        .frame(width: MenuPanelView.detailWidth, alignment: .leading)
+    }
+
+    // MARK: 펼친 화면: 부드러운 스크롤 (북마크바와 같은 짜임)
+
+    private var scrollDetail: some View {
+        let onOff = [L("켬", "On"), L("끔", "Off")]
+        let title = L("부드러운 스크롤", "Smooth Scroll")
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                detailHeader(title)
+                LHSegmented(options: onOff, selection: model.smoothScroll ? 0 : 1, label: title, height: 24, fontSize: 12) { i in
+                    if (i == 0) != model.smoothScroll { model.actions.toggleSmoothScroll() }
+                }
+                .frame(width: 96)
+                .disabled(!model.trusted)
+            }
+            detailDivider
+            choiceRow(L("부드러운 정도", "Glide"), options: [L("약하게", "Light"), L("보통", "Normal"), L("강하게", "Strong")],
+                      selection: model.scrollFeel, width: 186, action: model.actions.setScrollFeel)
+            detailDivider
+            linkRow(L("부드러운 스크롤 설정…", "Smooth Scroll Settings…")) {
+                model.settingsPane = .scroll
+                model.actions.showSettings()
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+        .frame(width: MenuPanelView.detailWidth, alignment: .leading)
+    }
+
+    // MARK: 펼친 화면: 잠자기 막기
+
+    private var awakeDetail: some View {
+        let onOff = [L("켬", "On"), L("끔", "Off")]
+        let title = L("잠자기 막기", "Keep Awake")
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                detailHeader(title)
+                LHSegmented(options: onOff, selection: model.keepAwake ? 0 : 1, label: title, height: 24, fontSize: 12) { i in
+                    if (i == 0) != model.keepAwake { model.actions.toggleKeepAwake() }
+                }
+                .frame(width: 96)
+            }
+            detailDivider
+            choiceRow(L("시간", "Duration"), options: KeepAwakeRules.choices.map(KeepAwakeRules.label),
+                      selection: model.awakeMinutes, width: 186, action: model.actions.setAwakeMinutes)
+            detailDivider
+            linkRow(L("잠자기 막기 설정…", "Keep Awake Settings…")) {
+                model.settingsPane = .awake
                 model.actions.showSettings()
             }
         }
@@ -1088,11 +1224,13 @@ struct MenuPanelView: View {
 struct EdgeDemo: View {
     var fixedPhase: Double? = nil
     static let period = 4.2
+    /// 창이 떠 있는 동안 설정을 바꿔도 바로 따른다 (NSWorkspace 값을 한 번 읽으면 창을 다시 열 때까지 그대로였다)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let fixedPhase { scene(fixedPhase) }
         else if let s = DemoClock.still { scene(s / Self.period) }                              // 화면 확인 모드: 정지 화면
-        else if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { scene(0.5) }     // 동작 줄이기: 패널이 나온 장면으로 멈춘다
+        else if reduceMotion { scene(0.5) }                                                    // 동작 줄이기: 패널이 나온 장면으로 멈춘다
         else { scene(nil) }
     }
 
@@ -1240,8 +1378,8 @@ struct WelcomeView: View {
                     .font(.system(size: 13, weight: .semibold))
                 Text(model.trusted
                      ? L("Figma로 가서 마우스를 화면 왼쪽 끝에 대 보세요.", "Switch to Figma and push the pointer against the left edge.")
-                     : L("Figma의 접기와 펼치기 버튼, Chrome의 북마크바 메뉴를 대신 누르는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
-                         "Used only to press Figma's minimize and expand buttons and Chrome's bookmarks bar menu. Layerhover restarts itself once it's on."))
+                     : L("Figma의 접기와 펼치기 버튼, 브라우저의 북마크바 메뉴를 대신 누르고, 마우스 휠을 부드럽게 하는 데만 써요. 켜면 앱이 스스로 다시 시작해요.",
+                         "Used only to press Figma's minimize and expand buttons and the browser's bookmarks bar menu, and to smooth the mouse wheel. Layerhover restarts itself once it's on."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !model.trusted {
                     Button(action: openSettings) {
@@ -1326,7 +1464,10 @@ struct GridFade: ViewModifier, Animatable {
     var progress: CGFloat
     var animatableData: CGFloat { get { progress } set { progress = newValue } }
     func body(content: Content) -> some View {
-        content.opacity(Double(max(0, min(1, 1 - progress / 0.3))))
+        let o = Double(max(0, min(1, 1 - progress / 0.3)))
+        // 다 흐려진 칸들은 뒤 흐림에 자리를 알리지 않는다. 움직이는 중의 지금 값으로 정해야
+        // 닫기 시작할 때 아직 안 보이는 칸 자리에 흐림이 먼저 비치지 않는다 (목표값 morph 는 처음부터 0이다)
+        return content.opacity(o).transformEnvironment(\.lhHaloReport) { $0 = $0 && o > 0 }
     }
 }
 
@@ -1368,6 +1509,9 @@ struct MorphCard: ViewModifier, Animatable {
         .frame(width: max(1, r.width), height: max(1, r.height), alignment: .topLeading)
         .clipShape(shape)
         .liquidGlass(shape)
+        // 커지고 줄어드는 동안은 유리 두께의 빛(macOS 13–25)을 빼고, 멈춘 자리에서만 그린다:
+        // 화면마다 크기가 달라 매번 새 그림을 계산하고 캐시에 쌓았다
+        .environment(\.lhGlassLight, p <= 0.001 || p >= 0.999)
         .padding(EdgeInsets(top: r.minY, leading: r.minX, bottom: 0, trailing: 0)))
     }
 }

@@ -21,17 +21,25 @@ enum WhatsNew {
         return mine.isEmpty ? all : mine
     }
 
-    /// 이 버전의 릴리스 본문을 GitHub에서 읽는다. 못 읽으면 nil (보내는 것은 릴리스를 묻는 요청뿐이다).
+    /// 이 버전의 릴리스 본문을 GitHub에서 읽는다 (보내는 것은 릴리스를 묻는 요청뿐이다).
+    /// 못 읽으면 nil (오프라인, 요청 한도 403 등: 다음에 다시 묻는다). 이 버전의 릴리스가 없거나(404) 본문이 비었으면 빈 문자열.
     static func fetchBody(version: String, _ done: @escaping (String?) -> Void) {
         guard let url = URL(string: "https://api.github.com/repos/kjh13242/layerhover/releases/tags/v\(version)") else { done(nil); return }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("Layerhover", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: req) { data, _, _ in
-            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            let body = json?["body"] as? String
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            let body = bodyFromResponse(status: (response as? HTTPURLResponse)?.statusCode, data: data)
             DispatchQueue.main.async { done(body) }
         }.resume()
+    }
+
+    /// 릴리스 응답에서 본문. 받은 답이 확실할 때(200의 릴리스, 404)만 문자열이고, 그 밖에는 nil
+    static func bodyFromResponse(status: Int?, data: Data?) -> String? {
+        // 404: 직접 빌드한 버전처럼 릴리스가 없다. 다시 물어도 소용없으니 끝낸다
+        if status == 404 { return "" }
+        guard status == 200, let json = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) else { return nil }
+        return json["body"] as? String ?? ""
     }
 }
 

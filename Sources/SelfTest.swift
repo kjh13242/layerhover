@@ -221,58 +221,211 @@ func runSelfTests() -> Bool {
           == L("Claude 2시간, ChatGPT 20분", "Claude 2 h, ChatGPT 20 min") && SummaryView.aiNote([:]) == nil)
 
     print("Chrome 북마크바")
-    // 창 위 30, 주소창 줄 아래 끝 116, 펼치면 바 아래 끝 150. 바 아래 3pt까지는 아직 바
-    let cbHidden = ChromeBar.Geometry(window: CGRect(x: 0, y: 30, width: 1500, height: 1000), toolbarBottom: 116, barBottom: nil, onNewTab: false)
+    // 창 위 30, 탭 줄 30~70, 주소창 줄 70~116, 펼치면 바 아래 끝 150. 바 아래 3pt까지는 아직 바
+    let cbHidden = ChromeBar.Geometry(window: CGRect(x: 0, y: 30, width: 1500, height: 1000), toolbarTop: 70, toolbarBottom: 116,
+                                      barBottom: nil, onNewTab: false)
     var cbShown = cbHidden; cbShown.barBottom = 150
     func cz(_ x: CGFloat, _ y: CGFloat, _ g: ChromeBar.Geometry) -> ChromeBar.Zone { ChromeBar.zone(CGPoint(x: x, y: y), g, margin: 3) }
-    check("탭 줄과 주소창 줄은 위쪽", cz(300, 40, cbHidden) == .top && cz(300, 100, cbHidden) == .top)
+    check("탭 줄과 주소창 줄을 나누고, 주소창 줄 위 끝 10pt는 탭 줄로 본다", cz(300, 40, cbHidden) == .tabs && cz(300, 69, cbHidden) == .tabs
+          && cz(300, 79, cbHidden) == .tabs && cz(300, 80, cbHidden) == .top && cz(300, 115, cbHidden) == .top)
     check("접혀 있으면 주소창 바로 아래부터 페이지", cz(300, 117, cbHidden) == .page)
     check("펼친 바 위와 그 아래 3pt 안은 바", cz(300, 120, cbShown) == .bar && cz(300, 152, cbShown) == .bar)
     check("바 아래 3pt를 넘으면 페이지", cz(300, 154, cbShown) == .page)
-    check("메뉴 막대, 창 옆과 아래는 창 밖", cz(300, 10, cbShown) == .outside && cz(1600, 60, cbShown) == .outside && cz(300, 1040, cbShown) == .outside)
+    check("창 바로 위 60pt(메뉴 막대)는 창 위, 그보다 멀면 창 밖", cz(300, 10, cbShown) == .above && cz(300, -29, cbShown) == .above
+          && cz(300, -31, cbShown) == .outside)
+    check("창 옆과 아래는 창 밖", cz(1600, 60, cbShown) == .outside && cz(-10, 100, cbShown) == .outside
+          && cz(300, 1040, cbShown) == .outside && cz(1600, 10, cbShown) == .outside)
     var cd = ChromeBar.Decider()
-    func cs(_ zn: ChromeBar.Zone, _ t: TimeInterval, speed: CGFloat = 0, shown sh: Bool = false, ours o: Bool = false, buttons b: Bool = false) -> ChromeBar.Action {
-        cd.step(zn, now: t, speed: speed, shown: sh, ours: o, buttons: b)
+    func cs(_ zn: ChromeBar.Zone, _ t: TimeInterval, at p: CGPoint = CGPoint(x: 300, y: 95), rise: CGFloat = 0, shown sh: Bool = false,
+            hideable hd: Bool = false, buttons b: Bool = false) -> ChromeBar.Action {
+        cd.step(zn, at: p, now: t, rise: rise, shown: sh, hideable: hd, buttons: b)
     }
-    check("위쪽에서 느려지면 바로 펼친다", cs(.top, 0, speed: 100) == .none && cs(.top, 0.016, speed: 100) == .show)
+    typealias CPt = (t: TimeInterval, x: CGFloat, y: CGFloat)
+    /// from에서 to까지 dur초 동안 곧게 (0.008초마다)
+    func cline(_ t0: TimeInterval, _ from: CGPoint, _ to: CGPoint, _ dur: TimeInterval) -> [CPt] {
+        let n = max(1, Int((dur / 0.008).rounded()))
+        return (1...n).map { i in
+            let k = CGFloat(i) / CGFloat(n)
+            return (t0 + Double(i) * 0.008, from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k)
+        }
+    }
+    /// 그 자리에 dur초 동안 (0.008초마다 0.3pt 안쪽으로 떨린다)
+    func crest(_ t0: TimeInterval, _ p: CGPoint, _ dur: TimeInterval) -> [CPt] {
+        (1...max(1, Int((dur / 0.008).rounded()))).map { i in (t0 + Double(i) * 0.008, p.x + (i % 2 == 0 ? 0.3 : -0.3), p.y) }
+    }
+    /// 바가 접힌 창에서 경로를 따라가며, 펼쳤으면 그 시각
+    func cpath(_ pts: [CPt]) -> TimeInterval? {
+        var d = ChromeBar.Decider()
+        for q in pts where d.step(cz(q.x, q.y, cbHidden), at: CGPoint(x: q.x, y: q.y), now: q.t, shown: false, hideable: false, buttons: false) == .show {
+            return q.t
+        }
+        return nil
+    }
+    check("주소창 줄에 0.3초 멈추면 펼친다", cs(.top, 0) == .none && cs(.top, 0.29, at: CGPoint(x: 303, y: 97)) == .none
+          && cs(.top, 0.3, at: CGPoint(x: 302, y: 94)) == .show)
     cd.reset()
-    check("빠르게 스쳐 지나가면 펼치지 않는다", cs(.top, 1, speed: 1500) == .none && cs(.top, 1.05, speed: 1500) == .none
-          && cs(.outside, 1.07) == .none && cs(.page, 1.2) == .none)
+    check("선 곳에서 6pt 넘게 움직이면 그 자리에서 다시 잰다", cs(.top, 1) == .none && cs(.top, 1.2, at: CGPoint(x: 310, y: 95)) == .none
+          && cs(.top, 1.45, at: CGPoint(x: 311, y: 95)) == .none && cs(.top, 1.5, at: CGPoint(x: 312, y: 96)) == .show)
     cd.reset()
-    check("빠르게 와서 멈추면 바로 펼친다", cs(.top, 2, speed: 1500) == .none && cs(.top, 2.02, speed: 200) == .show)
-    cd.reset(); _ = cs(.top, 3, speed: 1500)
-    check("빠르게 움직여도 0.12초 머물면 펼친다", cs(.top, 3.1, speed: 1200) == .none && cs(.top, 3.121, speed: 1200) == .show)
-    cd.reset(); _ = cs(.top, 4, buttons: true)
-    check("버튼을 누르는 동안은 펼치지 않고, 놓으면 펼친다", cs(.top, 4.3, buttons: true) == .none && cs(.top, 4.31) == .show)
+    check("탭 줄에서는 멈춰 있어도 펼치지 않는다", cs(.tabs, 2) == .none && cs(.tabs, 3) == .none)
+    let cPage = CGPoint(x: 300, y: 400), cTop = CGPoint(x: 300, y: 95), cTab = CGPoint(x: 300, y: 50)
+    check("페이지에서 탭으로 지나가면 빠르든 느리든 펼치지 않는다", cpath(cline(0, cPage, cTab, 0.4) + crest(0.4, cTab, 1)) == nil
+          && cpath(cline(0, cPage, cTab, 2) + crest(2, cTab, 1)) == nil)
+    check("탭에서 페이지로 내려갈 때도 펼치지 않는다", cpath(crest(0, cTab, 0.3) + cline(0.3, cTab, cPage, 1.5) + crest(1.8, cPage, 1)) == nil)
+    check("탭으로 가다 주소창 줄에서 0.2초 섰다 가도 펼치지 않는다",
+          cpath(cline(0, cPage, cTop, 0.4) + crest(0.4, cTop, 0.2) + cline(0.6, cTop, cTab, 0.15) + crest(0.75, cTab, 1)) == nil)
+    check("탭 아래 끝을 넘어 주소창 줄 위 끝 10pt에 머물러도 펼치지 않는다",
+          cpath(crest(0, CGPoint(x: 300, y: 76), 1) + cline(1, CGPoint(x: 300, y: 76), CGPoint(x: 500, y: 79), 0.3) + crest(1.3, CGPoint(x: 500, y: 79), 1)) == nil)
+    check("페이지에서 올라와 주소창 줄에 멈추면 멈춘 뒤 0.3초쯤에 펼친다",
+          cpath(cline(0, cPage, cTop, 0.4) + crest(0.4, cTop, 1)).map { (0.25...0.31).contains($0 - 0.4) } ?? false)
+    check("탭에서 내려와 주소창 줄에 멈춰도 0.3초쯤에 펼친다",
+          cpath(crest(0, cTab, 0.3) + cline(0.3, cTab, cTop, 0.2) + crest(0.5, cTop, 1)).map { (0.25...0.31).contains($0 - 0.5) } ?? false)
+    cd.reset(); _ = cs(.top, 4.5, buttons: true)
+    check("버튼을 누르는 동안은 펼치지 않고, 놓으면 펼친다", cs(.top, 4.8, buttons: true) == .none && cs(.top, 4.81) == .show)
     cd.reset()
-    check("페이지로 내려가면 0.3초 기다렸다 접는다", cs(.page, 5, shown: true, ours: true) == .none
-          && cs(.page, 5.29, shown: true, ours: true) == .none && cs(.page, 5.301, shown: true, ours: true) == .hide)
-    cd.reset(); _ = cs(.page, 6, shown: true, ours: true)
-    check("그 안에 바로 돌아오면 그대로 두고, 다시 내려가면 처음부터 잰다", cs(.bar, 6.2, shown: true, ours: true) == .none
-          && cs(.page, 6.25, shown: true, ours: true) == .none && cs(.page, 6.5, shown: true, ours: true) == .none
-          && cs(.page, 6.551, shown: true, ours: true) == .hide)
-    cd.reset(); _ = cs(.page, 7, shown: true, ours: true)
-    check("주소창 줄로 돌아와도 처음부터 잰다", cs(.top, 7.1, shown: true, ours: true) == .none
-          && cs(.page, 7.2, shown: true, ours: true) == .none && cs(.page, 7.45, shown: true, ours: true) == .none)
-    cd.reset(); _ = cs(.page, 8, shown: true, ours: true)
-    check("창 밖으로 나가면 기다리기를 멈춘다", cs(.outside, 8.1, shown: true, ours: true) == .none
-          && cs(.outside, 9, shown: true, ours: true) == .none && cs(.page, 9.1, shown: true, ours: true) == .none)
+    check("페이지로 내려가면 0.3초 기다렸다 접는다", cs(.page, 5, shown: true, hideable: true) == .none
+          && cs(.page, 5.29, shown: true, hideable: true) == .none && cs(.page, 5.301, shown: true, hideable: true) == .hide)
+    cd.reset(); _ = cs(.page, 6, shown: true, hideable: true)
+    check("그 안에 바로 돌아오면 그대로 두고, 다시 내려가면 처음부터 잰다", cs(.bar, 6.2, shown: true, hideable: true) == .none
+          && cs(.page, 6.25, shown: true, hideable: true) == .none && cs(.page, 6.5, shown: true, hideable: true) == .none
+          && cs(.page, 6.551, shown: true, hideable: true) == .hide)
+    cd.reset(); _ = cs(.page, 7, shown: true, hideable: true)
+    check("주소창 줄로 돌아와도 처음부터 잰다", cs(.top, 7.1, shown: true, hideable: true) == .none
+          && cs(.page, 7.2, shown: true, hideable: true) == .none && cs(.page, 7.45, shown: true, hideable: true) == .none)
+    cd.reset(); _ = cs(.page, 7.6, shown: true, hideable: true)
+    check("펼친 채 탭 줄이나 창 바로 위(메뉴 막대)에 있으면 그대로 둔다", cs(.tabs, 7.8, shown: true, hideable: true) == .none
+          && cs(.above, 8.0, shown: true, hideable: true) == .none && cs(.above, 12, shown: true, hideable: true) == .none
+          && cs(.tabs, 13, shown: true, hideable: true) == .none)
     cd.reset()
-    check("직접 켠 바(⇧⌘B)는 접지 않는다", cs(.page, 10, shown: true) == .none && cs(.page, 11, shown: true) == .none)
-    cd.reset(); _ = cs(.page, 12, shown: true, ours: true)
-    check("버튼을 누르는 동안은 접지 않고, 놓으면 접는다", cs(.page, 12.5, shown: true, ours: true, buttons: true) == .none
-          && cs(.page, 12.6, shown: true, ours: true) == .hide)
+    check("창 옆이나 아래, 멀리 위로 나가거나 다른 창 위로 가면 0.3초 뒤 접는다", cs(.outside, 14, shown: true, hideable: true) == .none
+          && cs(.outside, 14.29, shown: true, hideable: true) == .none && cs(.outside, 14.301, shown: true, hideable: true) == .hide)
+    cd.reset(); _ = cs(.page, 15, shown: true, hideable: true)
+    check("페이지에서 창 밖으로 나가도 이어서 잰다", cs(.outside, 15.2, shown: true, hideable: true) == .none
+          && cs(.outside, 15.301, shown: true, hideable: true) == .hide)
     cd.reset()
-    check("펼친 채 위쪽이나 창 밖은 할 일 없음", cs(.top, 13, shown: true, ours: true) == .none && cs(.outside, 13.5, shown: true, ours: true) == .none)
-    var cdInstant = ChromeBar.Decider(); (cdInstant.minDwell, cdInstant.maxDwell, cdInstant.hoverSpeed) = ChromeBar.ShowSpeed.instant.values
-    check("펼치기 전 바로: 빨라도 닿자마자", cdInstant.step(.top, now: 0, speed: 3000, shown: false, ours: false, buttons: false) == .show)
-    var cdLong = ChromeBar.Decider(); (cdLong.minDwell, cdLong.maxDwell, cdLong.hoverSpeed) = ChromeBar.ShowSpeed.relaxed.values
-    check("펼치기 전 길게: 멈춰 있어도 0.4초", cdLong.step(.top, now: 0, speed: 0, shown: false, ours: false, buttons: false) == .none
-          && cdLong.step(.top, now: 0.3, speed: 0, shown: false, ours: false, buttons: false) == .none
-          && cdLong.step(.top, now: 0.4, speed: 0, shown: false, ours: false, buttons: false) == .show)
+    check("새 탭에서 Chrome이 보여 주는 바는 그대로 둔다", cs(.page, 16, shown: true) == .none && cs(.outside, 17, shown: true) == .none)
+    cd.reset(); _ = cs(.page, 18, shown: true, hideable: true)
+    check("버튼을 누르는 동안은 접지 않고, 놓으면 접는다", cs(.page, 18.5, shown: true, hideable: true, buttons: true) == .none
+          && cs(.page, 18.6, shown: true, hideable: true) == .hide)
+    cd.reset()
+    check("펼친 채 주소창 줄에 있으면 할 일 없음", cs(.top, 19, shown: true, hideable: true) == .none && cs(.top, 20, shown: true, hideable: true) == .none)
+    cd.reset(); _ = cs(.page, 21, shown: true, hideable: true); _ = cs(.page, 21.31, shown: true, hideable: true); cd.holdHide(now: 21.31)
+    check("메뉴나 폴더 때문에 미룬 접기는 닫히는 대로 바로 한다", cs(.page, 21.4, shown: true, hideable: true) == .hide)
+    cd.reset(); _ = cs(.page, 22, shown: true, hideable: true); _ = cs(.page, 22.31, shown: true, hideable: true); cd.holdHide(now: 22.31)
+    check("미룬 뒤 바로 돌아오면 그대로 둔다", cs(.bar, 22.4, shown: true, hideable: true) == .none && cs(.page, 22.5, shown: true, hideable: true) == .none)
+    check("누른 대로 바뀌었으면 바로 확인한다", ChromeBar.verdict(.show, barVisible: true, waited: 0.18) == .took
+          && ChromeBar.verdict(.hide, barVisible: false, waited: 0.18) == .took)
+    check("아니면 0.6초까지는 기다리고 (그동안 다시 누르지 않는다), 그 뒤엔 놓친 것", ChromeBar.verdict(.show, barVisible: false, waited: 0.59) == .wait
+          && ChromeBar.verdict(.show, barVisible: false, waited: 0.6) == .missed && ChromeBar.verdict(.hide, barVisible: true, waited: 0.7) == .missed)
+    check("놓치면 1초, 두 번 연달아면 10초 쉰다", ChromeBar.backoff(misses: 1) == 1 && ChromeBar.backoff(misses: 2) == 10)
+    var cbNewTab = cbShown; cbNewTab.onNewTab = true
+    var cbTyping = cbShown; cbTyping.editing = true
+    check("페이지에 보이는 바는 누가 켰든 접는다 (⇧⌘B로 켠 바도)", ChromeBar.canHide(cbShown, newTabSeen: false, shownByUs: false))
+    check("접혀 있으면 접을 것이 없다", !ChromeBar.canHide(cbHidden, newTabSeen: false, shownByUs: true))
+    check("새 탭의 바는 그대로 두고, 이 앱이 켜 둔 설정만 끈다", !ChromeBar.canHide(cbNewTab, newTabSeen: true, shownByUs: false)
+          && ChromeBar.canHide(cbNewTab, newTabSeen: true, shownByUs: true))
+    check("새 탭에서 주소를 입력 중이면 아직 새 탭으로 본다", !ChromeBar.canHide(cbTyping, newTabSeen: true, shownByUs: false))
+    check("다른 페이지에서 주소를 입력 중이면 접는다", ChromeBar.canHide(cbTyping, newTabSeen: false, shownByUs: false))
+    check("창 테두리가 3pt 안에서 같으면 같은 창", ChromeBar.same(cbShown.window, cbShown.window.insetBy(dx: 1, dy: 1))
+          && !ChromeBar.same(cbShown.window, CGRect(x: 0, y: 30, width: 1500, height: 900)))
+    var cdInstant = ChromeBar.Decider(); cdInstant.rest = ChromeBar.ShowSpeed.instant.rest
+    check("펼치기 전 바로: 움직이는 중이어도 닿자마자", cdInstant.step(.top, at: cTop, now: 0, shown: false, hideable: false, buttons: false) == .show)
+    check("펼치기 전 바로여도 위로 지나가는 중에는 펼치지 않는다",
+          cdInstant.step(.top, at: cTop, now: 1, rise: 3000, shown: false, hideable: false, buttons: false) == .none)
+    var cdLong = ChromeBar.Decider(); cdLong.rest = ChromeBar.ShowSpeed.relaxed.rest
+    check("펼치기 전 길게: 0.6초 멈춰야", cdLong.step(.top, at: cTop, now: 0, shown: false, hideable: false, buttons: false) == .none
+          && cdLong.step(.top, at: cTop, now: 0.59, shown: false, hideable: false, buttons: false) == .none
+          && cdLong.step(.top, at: cTop, now: 0.6, shown: false, hideable: false, buttons: false) == .show)
+    check("펼치기 전은 닿자마자, 0.3초, 0.6초 멈춤", ChromeBar.ShowSpeed.allCases.map(\.rest) == [0, 0.3, 0.6])
     check("접기 전은 0.04초, 0.3초, 0.8초", ChromeBar.HideSpeed.allCases.map(\.delay) == [0.04, 0.3, 0.8])
     check("기본은 펼치기 전, 접기 전 모두 짧게", ChromeBar.Decider().hideDelay == ChromeBar.HideSpeed.quick.delay
-          && ChromeBar.Decider().maxDwell == ChromeBar.ShowSpeed.quick.values.1 && ChromeBar.Decider().hoverSpeed == ChromeBar.ShowSpeed.quick.values.2)
+          && ChromeBar.Decider().rest == ChromeBar.ShowSpeed.quick.rest)
+
+    print("Aside 북마크바 (탭이 옆 사이드바)")
+    // 창 위 30, 왼쪽 사이드바 0~280, 주소창 줄 34~76 (280~1500), 펼치면 바 아래 끝 110
+    let asHidden = ChromeBar.Geometry(window: CGRect(x: 0, y: 30, width: 1500, height: 1000), toolbarTop: 34, toolbarBottom: 76,
+                                      barBottom: nil, onNewTab: false, toolbarSpan: 280...1500)
+    var asShown = asHidden; asShown.barBottom = 110
+    /// 경로를 따라가며 처음 나온 펼치기나 접기와 그 시각
+    func cwalk(_ g: ChromeBar.Geometry, _ pts: [CPt]) -> (a: ChromeBar.Action, t: TimeInterval)? {
+        var d = ChromeBar.Decider()
+        for q in pts {
+            let a = d.step(cz(q.x, q.y, g), at: CGPoint(x: q.x, y: q.y), now: q.t, shown: g.barVisible, hideable: g.barVisible, buttons: false)
+            if a != .none { return (a, q.t) }
+        }
+        return nil
+    }
+    let aSide = CGPoint(x: 100, y: 300), aTop = CGPoint(x: 600, y: 60), aPage = CGPoint(x: 600, y: 400), aBar = CGPoint(x: 600, y: 90)
+    let asideB = ChromeBar.Browser(id: "at.studio.AsideBrowser", name: "Aside")
+    check("켜기 전 상태는 브라우저마다 따로 적고, Chrome은 전 이름 그대로",
+          ChromeBar(browser: .chrome).pinnedKey == "chromeBarWasPinned" && ChromeBar(browser: .chrome).shownKey == "chromeBarShown"
+          && ChromeBar(browser: asideB).pinnedKey == "chromeBarWasPinned.at.studio.AsideBrowser"
+          && ChromeBar(browser: asideB).shownKey == "chromeBarShown.at.studio.AsideBrowser"
+          && ChromeBar(browser: .init(id: "com.brave.Browser", name: "Brave Browser")).pinnedKey == "chromeBarWasPinned.com.brave.Browser")
+    check("Chrome만 Chrome으로 본다 (기록에 이름을 붙이지 않고, 탭 줄이 꼭 있어야 하는 것)", ChromeBar.Browser.chrome.isChrome && !asideB.isChrome
+          && !ChromeBar.Browser(id: "com.google.Chrome.canary", name: "Google Chrome Canary").isChrome)
+
+    print("브라우저 알아보기 (목록 없이)")
+    let web: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["http", "https", "file"]]]]
+    let figmaLinks: [String: Any] = ["CFBundleURLTypes": [["CFBundleURLSchemes": ["figma"]]]]
+    check("웹 링크(http, https)를 연다고 적은 앱만 브라우저 후보", ChromeBar.opensWebLinks(web)
+          && ChromeBar.opensWebLinks(["CFBundleURLTypes": [["CFBundleURLSchemes": ["HTTPS"]]]])
+          && !ChromeBar.opensWebLinks(figmaLinks) && !ChromeBar.opensWebLinks([:]))
+    let fwRoot = FileManager.default.temporaryDirectory.appendingPathComponent("layerhover-selftest-\(ProcessInfo.processInfo.processIdentifier)")
+    func fakeFrameworks(_ name: String, pak: Bool) -> URL {
+        let dir = fwRoot.appendingPathComponent(name + "/Contents/Frameworks")
+        let res = dir.appendingPathComponent(name + " Framework.framework/Resources")
+        try? FileManager.default.createDirectory(at: res, withIntermediateDirectories: true)
+        if pak { FileManager.default.createFile(atPath: res.appendingPathComponent("resources.pak").path, contents: Data()) }
+        return dir
+    }
+    check("Chrome 엔진은 Frameworks 안 .framework의 Resources/resources.pak로 알아본다",
+          ChromeBar.hasChromium(frameworks: fakeFrameworks("Chromish", pak: true))
+          && !ChromeBar.hasChromium(frameworks: fakeFrameworks("Plain", pak: false))
+          && !ChromeBar.hasChromium(frameworks: fwRoot.appendingPathComponent("None/Contents/Frameworks")))
+    try? FileManager.default.removeItem(at: fwRoot)
+
+    print("메뉴 항목 찾기 (단축키를 바꿔도)")
+    let sB = MenuFind.Shortcut(char: "B", mods: 1), sUI = MenuFind.Shortcut(char: "\\", mods: 0)
+    let menu: [(title: String, keys: MenuFind.Shortcut?)] = [("새 탭", .init(char: "T", mods: 0)), ("북마크바 항상 표시", sB), ("전체 화면", nil)]
+    check("처음에는 기본 단축키로 찾고 그 이름을 적어 둔다", MenuFind.choose(menu, standard: sB, learned: nil).map { $0.index == 1 && $0.learn == "북마크바 항상 표시" } ?? false)
+    let moved: [(title: String, keys: MenuFind.Shortcut?)] = [("새 탭", sB), ("북마크바 항상 표시", .init(char: "K", mods: 3))]
+    check("단축키를 바꿨으면 적어 둔 이름으로 찾고, 기본 단축키를 받은 다른 메뉴는 누르지 않는다",
+          MenuFind.choose(moved, standard: sB, learned: "북마크바 항상 표시").map { $0.index == 1 && $0.learn == nil } ?? false)
+    check("이름도 단축키도 안 맞으면 못 찾음 (처음부터 단축키가 바뀌어 있었다)",
+          MenuFind.choose([("북마크바 항상 표시", .init(char: "K", mods: 3))], standard: sB, learned: nil) == nil)
+    check("언어를 바꿔 이름이 안 맞으면 기본 단축키로 다시 찾아 새 이름을 적는다",
+          MenuFind.choose([("Always Show Bookmarks Bar", sB)], standard: sB, learned: "북마크바 항상 표시").map { $0.index == 0 && $0.learn == "Always Show Bookmarks Bar" } ?? false)
+    check("단축키는 대소문자를 가리지 않는다", MenuFind.Shortcut(char: "b", mods: 1) == sB && MenuFind.Shortcut(char: "\\", mods: 1) != sUI)
+    check("수정키: 0은 ⌘만, 1 ⇧, 2 ⌥, 4 ⌃, 8은 ⌘ 없이", sUI.flags == .maskCommand && sB.flags == [.maskCommand, .maskShift]
+          && MenuFind.Shortcut(char: "x", mods: 2 | 4).flags == [.maskCommand, .maskAlternate, .maskControl]
+          && MenuFind.Shortcut(char: "x", mods: 8 | 1).flags == .maskShift)
+    check("영문 자판에서 글자를 치는 키 번호를 찾는다", MenuFind.keyCode(for: "b") != nil && MenuFind.keyCode(for: "\\") != nil)
+    let asWin = CGRect(x: 0, y: 30, width: 1500, height: 1000)
+    check("주소창 줄이 창 한쪽에서 떨어져 있으면 탭 사이드바가 있는 창",
+          ChromeBar.sidebarLayout(toolbar: CGRect(x: 280, y: 34, width: 1220, height: 42), window: asWin)
+          && ChromeBar.sidebarLayout(toolbar: CGRect(x: 0, y: 34, width: 1300, height: 42), window: asWin)
+          && !ChromeBar.sidebarLayout(toolbar: CGRect(x: 0, y: 70, width: 1500, height: 46), window: asWin)
+          && !ChromeBar.sidebarLayout(toolbar: CGRect(x: 80, y: 30, width: 1420, height: 38), window: asWin))
+    check("사이드바를 숨긴 창은 주소창 줄이 창 맨 위에 붙어 있어 알아보고, 탭 줄이나 제목 막대 아래 줄은 아니다",
+          ChromeBar.topRowLayout(toolbar: CGRect(x: 0, y: 34, width: 1500, height: 42), window: asWin)
+          && !ChromeBar.topRowLayout(toolbar: CGRect(x: 0, y: 70, width: 1500, height: 46), window: asWin)
+          && !ChromeBar.topRowLayout(toolbar: CGRect(x: 0, y: 58, width: 1500, height: 36), window: asWin))
+    check("사이드바는 어디든 탭 줄로 본다", cz(100, 50, asHidden) == .tabs && cz(100, 90, asShown) == .tabs
+          && cz(100, 500, asShown) == .tabs && cz(279, 90, asShown) == .tabs)
+    check("주소창 줄은 사이드바 오른쪽만, 그 위 끝 10pt는 탭 줄", cz(600, 40, asHidden) == .tabs && cz(600, 45, asHidden) == .top
+          && cz(280, 60, asHidden) == .top)
+    check("바와 페이지도 사이드바 오른쪽만", cz(600, 90, asShown) == .bar && cz(600, 120, asShown) == .page && cz(600, 80, asHidden) == .page)
+    check("창 위 메뉴 막대와 창 밖은 Chrome과 같다", cz(100, 10, asShown) == .above && cz(1600, 60, asShown) == .outside)
+    check("페이지에서 사이드바로 가서 멈춰도 펼치지 않는다", cwalk(asHidden, cline(0, aPage, aSide, 0.3) + crest(0.3, aSide, 1)) == nil)
+    check("사이드바에서 주소창 줄로 와 멈추면 멈춘 뒤 0.3초쯤에 펼친다",
+          cwalk(asHidden, cline(0, aSide, aTop, 0.3) + crest(0.3, aTop, 1)).map { $0.a == .show && (0.25...0.31).contains($0.t - 0.3) } ?? false)
+    check("펼친 바에서 사이드바로 가면 그대로 둔다", cwalk(asShown, cline(0, aBar, aSide, 0.3) + crest(0.3, aSide, 2)) == nil)
+    check("펼친 바에서 페이지로 내려가면 0.3초 뒤 접는다",
+          cwalk(asShown, cline(0, aBar, aPage, 0.1) + crest(0.1, aPage, 1)).map { $0.a == .hide && $0.t < 0.45 } ?? false)
+    runFixSelfTests(check)   // 버그를 고친 뒤 더한 시험 (SelfTestFixes.swift)
+    runTileSelfTests(check)  // 패널 칸 자리 바꾸기 (SelfTestTiles.swift)
+    runScrollAwakeSelfTests(check)  // 부드러운 스크롤, 잠자기 막기 (SelfTestScrollAwake.swift)
 
     print(failed == 0 ? "\n자동 시험 \(passed)개 모두 통과" : "\n자동 시험 실패 \(failed)개 (통과 \(passed)개)")
     return failed == 0

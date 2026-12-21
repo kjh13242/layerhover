@@ -34,6 +34,19 @@ final class SummaryModel: ObservableObject {
         guard let first = days.first?.date, let last = days.last?.date else { return "" }
         return "\(first) ~ \(last)"
     }
+
+    /// 머리 제목: 보고 있는 주가 이번 주인지, 지난주인지
+    var heading: String { SummaryModel.heading(for: weekStart, now: Date()) }
+    static func heading(for day: Date, now: Date) -> String {
+        // ActivityLog.week 와 같은 주 (월요일 시작)로 견준다
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        func start(_ d: Date) -> Date? { cal.dateInterval(of: .weekOfYear, for: d)?.start }
+        let shown = start(day)
+        if shown == start(now) { return L("이번 주 작업", "This week") }
+        if let last = cal.date(byAdding: .weekOfYear, value: -1, to: now), shown == start(last) { return L("지난주 작업", "Last week") }
+        return L("작업", "Work")
+    }
 }
 
 /// 초 → "3시간 20분" / "45분"
@@ -58,7 +71,7 @@ struct SummaryView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("이번 주 작업", "This week")).font(.title2.weight(.semibold))
+                        Text(model.heading).font(.title2.weight(.semibold))
                         Text(model.rangeText).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -187,8 +200,9 @@ struct SummaryView: View {
     }
     static let size = NSSize(width: 700, height: 48 + 44 + 80 + 200 + rankingHeight + 36 + 28 + 18 * 5)
 
-    private func weekday(_ date: String) -> String {
+    func weekday(_ date: String) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        f.isLenient = true   // 자정이 없는 날 (자정에 시작하는 서머타임, 산티아고, 카이로)도 읽히게
         guard let d = f.date(from: date) else { return date }
         let o = DateFormatter(); o.dateFormat = isKorean ? "E d" : "EEE d"
         o.locale = Locale(identifier: isKorean ? "ko_KR" : "en_US")
@@ -270,6 +284,7 @@ struct SummaryView: View {
 final class SummaryWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let model = SummaryModel()
+    private var refresher: Timer?
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
@@ -278,35 +293,128 @@ final class SummaryWindow: NSObject, NSWindowDelegate {
         model.reload()
         if let w = window { w.makeKeyAndOrderFront(nil); return }
         // 유리 창: 창 뒤가 비치게 하고, 제목 막대까지 같은 유리로 덮는다 (내용은 제목 막대 아래 그대로).
-        let host = NSHostingController(rootView: SummaryView(model: model,
-                                                             export: { [weak self] in self?.export() },
-                                                             erase: { [weak self] in self?.erase() })
-            .background(WindowGlass().ignoresSafeArea()))
+        let view = SummaryView(model: model,
+                               export: { [weak self] in self?.export() },
+                               erase: { [weak self] in self?.erase() })
+        let host = NSHostingController(rootView: AnyView(view.background(WindowGlass().ignoresSafeArea())))
         if #available(macOS 13.0, *) { host.sizingOptions = [] }   // 내용에 따라 창 크기를 바꾸지 않는다
         let w = NSWindow(contentViewController: host)
         w.title = L("작업 시간", "Work Time")
         w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         w.titlebarAppearsTransparent = true
         w.isOpaque = false; w.backgroundColor = .clear
-        let size = NSSize(width: SummaryView.size.width, height: SummaryView.size.height + 28)   // 제목 막대 자리만큼
+        let size = SummaryWindow.fixedSize   // 제목 막대 자리만큼 더한 크기
         w.setContentSize(size)
         w.contentMinSize = size
         w.contentMaxSize = size
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
+        content = (host, view, false)
+        fit(w)
         w.makeKeyAndOrderFront(nil)
         window = w
+        // 화면 구성이 바뀌면 (모니터를 뽑거나 해상도를 바꿨을 때) 다시 맞춘다. 창이 다른 화면으로 가면 windowDidChangeScreen 이 맞춘다.
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in self?.refit() }
+        // 열어 둔 채 옆 화면에 두어도 숫자가 따라오게, 보이는 동안 1분마다 다시 읽는다
+        refresher = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            guard let self, self.window?.occlusionState.contains(.visible) == true else { return }
+            self.model.reload()
+        }
+        refresher?.tolerance = 10
     }
 
-    func windowWillClose(_ notification: Notification) { window = nil }
+    // 창의 내용과 지금 배치 (화면이 바뀌면 고정 배치와 스크롤 배치를 오간다)
+    private var content: (host: NSHostingController<AnyView>, view: SummaryView, scrolls: Bool)?
+    private var screenObserver: NSObjectProtocol?
+
+    /// 고정 배치의 창 크기: SummaryView 에 제목 막대 자리만큼 더한다
+    static let fixedSize = NSSize(width: SummaryView.size.width, height: SummaryView.size.height + 28)
+
+    /// 보이는 곳(vis)에 맞춘 창 자리와 배치. 고정 크기가 다 들어가면 고정 배치, 아니면 보이는 높이에 스크롤 막대(scroller) 자리만큼
+    /// 넓힌 스크롤 배치. 크기가 바뀔 때만 옮기고 (가운데와 위 끝을 두고 보이는 곳 안으로), 크기가 그대로면 지금 자리를 그대로 둔다.
+    static func fitted(_ frame: NSRect, in vis: NSRect, scroller: CGFloat) -> (frame: NSRect, scroll: Bool) {
+        let scroll = vis.height < fixedSize.height
+        let size = scroll ? NSSize(width: fixedSize.width + scroller, height: vis.height) : fixedSize
+        guard frame.size != size else { return (frame, scroll) }
+        let x = min(max(frame.midX - size.width / 2, vis.minX), vis.maxX - size.width)
+        let y = min(max(frame.maxY - size.height, vis.minY), vis.maxY - size.height)
+        return (NSRect(x: x, y: y, width: size.width, height: size.height), scroll)
+    }
+
+    /// 창을 그 화면에 맞춘다. 다 들어가면 고정 배치 그대로, 화면이 낮으면 (1280x800 화면에 아래 Dock 등) 창을 보이는 높이에 맞추고
+    /// 제목 막대 아래를 스크롤로 본다. 띄울 때, 그리고 창이 다른 화면으로 가거나 화면 구성이 바뀔 때 부른다.
+    private func fit(_ w: NSWindow) {
+        guard var c = content, let vis = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
+        // 마우스를 쓸 때 늘 보이는 스크롤 막대 자리만큼 넓힌다. 트랙패드처럼 막대가 내용 위에 뜨면 내용이 가운데에 놓인다.
+        // (NSScroller.preferredScrollerStyle 은 스크롤 뷰를 처음 띄우기 전에는 틀릴 수 있어 보지 않는다.)
+        let target = SummaryWindow.fitted(w.frame, in: vis, scroller: NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy))
+        if target.scroll != c.scrolls {
+            let bar = w.frame.height - w.contentLayoutRect.height   // 제목 막대 높이
+            let view = c.view
+            if target.scroll {
+                c.host.rootView = AnyView(VStack(spacing: 0) {
+                    Color.clear.frame(height: bar)
+                    ScrollView { view }
+                }
+                .ignoresSafeArea(.container, edges: .top)
+                .background(WindowGlass().ignoresSafeArea()))
+            } else {
+                c.host.rootView = AnyView(view.background(WindowGlass().ignoresSafeArea()))
+            }
+            c.scrolls = target.scroll
+            content = c
+        }
+        guard target.frame != w.frame else { return }
+        w.contentMinSize = target.frame.size
+        w.contentMaxSize = target.frame.size
+        w.setContentSize(target.frame.size)
+        w.setFrameOrigin(target.frame.origin)
+    }
+
+    /// 창이 다른 화면으로 갔다 (모니터를 뽑았을 때, 끌어서 옮겼을 때): 그 화면에 다시 맞춘다.
+    func windowDidChangeScreen(_ notification: Notification) { refit() }
+
+    // 창을 끌고 있는 동안은 놓을 때까지 기다렸다가 맞춘다 (끄는 중에 창 크기와 자리를 바꾸지 않게)
+    private var refitQueued = false
+    private func refit() {
+        guard let w = window, !refitQueued else { return }
+        guard NSEvent.pressedMouseButtons == 0 else {
+            refitQueued = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.refitQueued = false
+                self?.refit()
+            }
+            return
+        }
+        fit(w)
+    }
+
+    /// 창으로 돌아올 때마다 다시 읽는다 (열어 둔 사이 쌓인 기록, 바뀐 날짜). 보고 있던 주는 그대로 둔다.
+    func windowDidBecomeKey(_ notification: Notification) {
+        ActivityLog.shared.flush()
+        model.reload()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        refresher?.invalidate(); refresher = nil
+        if let o = screenObserver { NotificationCenter.default.removeObserver(o); screenObserver = nil }
+        content = nil
+        window = nil
+    }
+
+    /// 내보낼 CSV. 맨 앞의 BOM이 있어야 Excel이 UTF-8로 읽는다 (없으면 한글 파일, 페이지 이름이 깨진다).
+    static func csvFile(_ days: [DayStats]) -> String { "\u{FEFF}" + ActivityLog.csv(days) }
 
     private func export() {
+        ActivityLog.shared.flush()
+        model.reload()   // 열어 둔 사이 쌓인 기록까지 담는다
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "Layerhover-\(model.days.first?.date ?? "week").csv"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? ActivityLog.csv(model.days).write(to: url, atomically: true, encoding: .utf8)
+        try? SummaryWindow.csvFile(model.days).write(to: url, atomically: true, encoding: .utf8)
     }
 
     private func erase() {

@@ -5,9 +5,11 @@
 // 날씨는 Open-Meteo(열쇠 없이 쓰는 공개 날씨 API)에서 30분마다 받는다. 회사망 등에서 Open-Meteo가 막혀 있으면
 // wttr.in 에서 받는다 (마지막으로 된 쪽을 먼저 쓴다). 보내는 것은 소수 둘째 자리(약 1km)로
 // 줄인 위도, 경도뿐이다. 위치와 날씨는 메모리에만 두고 파일로 남기지 않는다.
+// 받지 못하면 30초, 1분, 2분, 그 뒤로는 5분마다 다시 받고, 받은 지 2시간이 넘은 값은 지운다 (메뉴 막대는 흐린 "–°").
 
 import AppKit
 import CoreLocation
+import Network
 
 final class WeatherService: NSObject, CLLocationManagerDelegate {
     static let shared = WeatherService()
@@ -47,28 +49,136 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         manager = m
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in self?.refresh() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.refresh(ifOlderThan: 10 * 60)
+            self?.didWake()
         }
+        // 시스템 설정에서 온도 단위(섭씨, 화씨)를 바꿨을 수 있다
+        localeObserver = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refresh()
+        }
+        watchNetwork()
         checkAuthorization()
     }
+
+    private var localeObserver: NSObjectProtocol?
 
     /// 다른 아이콘으로 바꿨을 때. 위치를 더 묻지 않고, 받아 둔 값을 지운다.
     func stop() {
         guard manager != nil else { return }
         timer?.invalidate(); timer = nil
-        task?.cancel(); task = nil
+        cancelRetry()
+        pathMonitor?.cancel(); pathMonitor = nil
         manager?.delegate = nil; manager = nil
         if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); wakeObserver = nil }
-        coordinate = nil; temperature = nil; updatedAt = nil; conditionName = ""
-        mark = "wx-partly"
+        if let o = localeObserver { NotificationCenter.default.removeObserver(o); localeObserver = nil }
+        clearReading()
         set(.off)
     }
 
+    /// 받아 둔 위치와 날씨를 지운다 (받는 중인 것도 멈춘다)
+    private func clearReading() {
+        task?.cancel(); task = nil
+        coordinate = nil; temperature = nil; updatedAt = nil; fetchedAt = nil; conditionName = ""
+        mark = "wx-partly"
+    }
+
     func refresh(ifOlderThan age: TimeInterval = 0) {
+        dropIfStale(.loading)
         guard let manager, state != .denied, state != .asking else { return }
-        if let u = updatedAt, Date().timeIntervalSince(u) < age { return }
+        if let t = fetchedAt, continuousUptime() - t < age { return }
         if temperature == nil { set(.loading) }
+        attemptedAt = continuousUptime()
         manager.requestLocation()
+    }
+
+    // 받은 지 이보다 오래된 값은 보여 주지 않는다 (새벽 기온이 낮까지 남지 않게)
+    static let maxAge: TimeInterval = 2 * 3600
+    private var fetchedAt: TimeInterval?      // 값을 받은 때 (continuousUptime: 잠든 동안에도 흐르고, 시계를 바꿔도 그대로다)
+
+    static func isStale(fetchedAt: TimeInterval?, now: TimeInterval) -> Bool {
+        guard let fetchedAt else { return false }
+        return now - fetchedAt >= maxAge
+    }
+
+    /// 값이 너무 오래됐으면 지운다 (위치는 둔다). 메뉴 막대는 흐린 "–°" 로 돌아간다.
+    /// 값이 있던 상태(.ready)는 next 로 바꾸고, 그 밖의 상태는 그대로 두되 아이콘은 다시 그리게 한다.
+    private func dropIfStale(_ next: State) {
+        guard WeatherService.isStale(fetchedAt: fetchedAt, now: continuousUptime()) else { return }
+        log("weather: reading too old, cleared")
+        temperature = nil; updatedAt = nil; fetchedAt = nil; conditionName = ""
+        mark = "wx-partly"
+        set(state == .ready ? next : state, force: true)
+    }
+
+    // 받지 못하면 조금 뒤 다시 받는다. 기다리는 것은 늘 하나뿐이다 (깨어난 뒤 받기도 같은 자리를 쓴다).
+    private var retry: DispatchWorkItem?
+    private var failures = 0                  // 연달아 받지 못한 횟수
+
+    /// 연달아 받지 못한 횟수 → 다시 받기까지 기다릴 시간: 30초, 1분, 2분, 그 뒤로는 5분 (30분 주기보다 짧게)
+    static func retryDelay(after failures: Int) -> TimeInterval {
+        let steps: [TimeInterval] = [30, 60, 120, 300]
+        return steps[min(max(failures, 1), steps.count) - 1]
+    }
+
+    private func scheduleRefresh(after delay: TimeInterval, ifOlderThan age: TimeInterval = 0) {
+        retry?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.retry = nil
+            self?.refresh(ifOlderThan: age)
+        }
+        retry = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func cancelRetry() {
+        retry?.cancel(); retry = nil
+        failures = 0
+    }
+
+    /// 이번에 받지 못했을 때: 너무 오래된 값은 지우고, 조금 뒤 다시 받는다
+    private func fetchFailed() {
+        dropIfStale(.failed)
+        if temperature == nil { set(.failed) }
+        failures += 1
+        let delay = WeatherService.retryDelay(after: failures)
+        log("weather: retry in \(Int(delay))s")
+        scheduleRefresh(after: delay)
+    }
+
+    /// 잠자기에서 깨어났을 때: 너무 오래된 값은 바로 지우고, 네트워크가 돌아올 때쯤(20초 뒤) 다시 받는다
+    private func didWake() {
+        dropIfStale(.loading)
+        failures = 0
+        scheduleRefresh(after: 20, ifOlderThan: 10 * 60)
+    }
+
+    // 네트워크가 끊겼다가 돌아오면 (깨어나 와이파이가 다시 붙을 때 등) 바로 받는다
+    private var pathMonitor: NWPathMonitor?
+    private var online = true
+    private var attemptedAt: TimeInterval?    // 마지막으로 받기 시작한 때 (continuousUptime, refresh 가 적는다)
+
+    /// 네트워크가 돌아왔을 때 받기까지 기다릴 시간 (0이면 바로). 마지막으로 받기 시작한 지 30초가 안 됐으면 30초가 찰 때까지
+    /// 기다린다: 끊겼다 붙었다를 되풀이하는 네트워크에서 다시 받기 간격을 건너뛰고 요청이 몰리지 않게.
+    static func reconnectDelay(lastAttempt: TimeInterval?, now: TimeInterval) -> TimeInterval {
+        guard let lastAttempt else { return 0 }
+        return max(0, 30 - (now - lastAttempt))
+    }
+
+    private func watchNetwork() {
+        online = true
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            let cameBack = path.status == .satisfied && !self.online
+            self.online = path.status == .satisfied
+            guard cameBack else { return }
+            // 받지 못하고 기다리던 중이면 기다리던 다시 받기를 지금으로 당기고 (기다리는 자리는 하나라 겹쳐 받지 않는다),
+            // 아니면 받은 지 10분이 넘었을 때만 받는다. 다만 받기 시작한 지 30초가 안 됐으면 바로 받지 않는다 (기다리던 중이면 30초가 찰 때 받는다).
+            let wait = WeatherService.reconnectDelay(lastAttempt: self.attemptedAt, now: continuousUptime())
+            if self.failures > 0 { self.scheduleRefresh(after: wait) }
+            else if wait == 0 { self.refresh(ifOlderThan: 10 * 60) }
+        }
+        m.start(queue: .main)
+        pathMonitor = m
     }
 
     private func checkAuthorization() {
@@ -78,27 +188,39 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             set(.asking)
             manager.requestWhenInUseAuthorization()
         case .denied, .restricted:
-            set(.denied)
+            deny()
         default:
             if state == .asking || state == .denied || state == .off { set(.loading) }
             refresh()
         }
     }
 
+    /// 위치 권한이 꺼졌을 때: 받아 둔 위치와 날씨를 지우고 더 받지 않는다.
+    /// 위치 관리자와 타이머는 두어서, 다시 허락하면 checkAuthorization 이 이어 받는다.
+    private func deny() {
+        cancelRetry()
+        clearReading()
+        set(.denied, force: true)
+    }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { checkAuthorization() }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let c = locations.last?.coordinate else { return }
+        // 권한이 꺼진 뒤 늦게 온 위치는 버린다
+        guard state != .denied, state != .asking, let c = locations.last?.coordinate else { return }
         coordinate = c
         fetch(c)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // 권한이 꺼졌으면 예전 위치로도 받지 않는다
+        let status = manager.authorizationStatus
+        if (error as? CLError)?.code == .denied, status == .denied || status == .restricted { deny(); return }
+        guard state != .denied, state != .asking else { return }
         // 위치를 못 받아도 예전 위치가 있으면 그 자리의 날씨를 다시 받는다
         if let c = coordinate { fetch(c); return }
-        if (error as? CLError)?.code == .denied { set(.denied); return }
         log("weather: location failed \((error as NSError).code)")
-        if temperature == nil { set(.failed) }
+        fetchFailed()
     }
 
     private struct Reading { let temp: Double; let mark: String }
@@ -113,11 +235,11 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     private func attempt(_ sources: [Source], _ c: CLLocationCoordinate2D) {
         guard let source = sources.first else {
             log("weather: fetch failed")
-            if temperature == nil { set(.failed) }
+            fetchFailed()
             return
         }
         let lat = String(format: "%.2f", c.latitude), lon = String(format: "%.2f", c.longitude)
-        let fahrenheit = Locale.current.measurementSystem == .us
+        let fahrenheit = WeatherService.usesFahrenheit()
         let urlString: String
         switch source {
         case .openMeteo:
@@ -132,7 +254,8 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             let reading = json.flatMap { source == .openMeteo ? WeatherService.parseOpenMeteo($0) : WeatherService.parseWttr($0, fahrenheit: fahrenheit) }
             DispatchQueue.main.async {
-                guard let self, self.manager != nil else { return }
+                // 그사이 껐거나 위치 권한이 꺼졌으면 버린다
+                guard let self, self.manager != nil, self.state != .denied, self.state != .asking else { return }
                 if (error as NSError?)?.code == NSURLErrorCancelled { return }
                 guard let reading else {
                     log("weather: \(source) failed")
@@ -144,10 +267,17 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
                 self.mark = reading.mark
                 self.conditionName = WeatherService.name(of: reading.mark)
                 self.updatedAt = Date()
+                self.fetchedAt = continuousUptime()
+                self.cancelRetry()
                 self.set(.ready, force: true)
             }
         }
         task?.resume()
+    }
+
+    /// 온도 단위: 시스템 설정의 '온도'를 따른다 (측정 단위와 다를 수 있다)
+    static func usesFahrenheit(_ locale: Locale = .current) -> Bool {
+        UnitTemperature(forLocale: locale, usage: .weather) == .fahrenheit
     }
 
     private static func parseOpenMeteo(_ j: [String: Any]) -> Reading? {
@@ -190,7 +320,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case 143, 248, 260: return "wx-fog"
         case 200, 386, 389, 392, 395: return "wx-storm"
         case 179, 227, 230, 323...338, 368, 371, 374, 377: return "wx-snow"
-        case 176, 182, 185, 263...317, 350...365: return "wx-rain"
+        case 176, 182, 185, 263...320, 350...365: return "wx-rain"
         default: return "wx-cloudy"
         }
     }
@@ -236,7 +366,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case .asking: return L("위치 권한을 허락하면 지금 날씨를 보여 줘요", "Allow location access to show the weather")
         case .denied: return L("위치 권한이 꺼져 있어요", "Location access is off")
         case .loading: return L("날씨를 받는 중…", "Getting the weather…")
-        case .failed: return L("날씨를 받지 못했어요. 30분 뒤 다시 시도해요", "Couldn't get the weather. Retrying in 30 min")
+        case .failed: return L("날씨를 받지 못했어요", "Couldn't get the weather")
         case .ready:
             let t = temperature.map { "\($0)°" } ?? ""
             let time = updatedAt.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? ""

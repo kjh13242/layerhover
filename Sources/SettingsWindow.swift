@@ -11,6 +11,8 @@ extension SettingsPane {
         case .reveal: return L("패널 펼치기", "Edge Peek")
         case .pages: return L("페이지", "Pages")
         case .chrome: return L("북마크바", "Bookmarks Bar")
+        case .scroll: return L("부드러운 스크롤", "Smooth Scroll")
+        case .awake: return L("잠자기 막기", "Keep Awake")
         case .menuBar: return L("메뉴 막대", "Menu Bar")
         case .general: return L("일반", "General")
         case .about: return L("정보", "About")
@@ -20,7 +22,9 @@ extension SettingsPane {
         switch self {
         case .reveal: return L("Figma 화면 끝에 마우스를 대면 접어 둔 패널이 펼쳐져요.", "Push the pointer against Figma's edge to expand collapsed panels.")
         case .pages: return L("패널을 열지 않고도 페이지를 찾고 오가요.", "Find and switch pages without opening the panel.")
-        case .chrome: return L("Chrome 주소창 위에 마우스를 올리면 북마크바가 펼쳐져요.", "Hover over Chrome's address bar to show the bookmarks bar.")
+        case .chrome: return L("Chrome 기반 브라우저에서 주소창 줄에 마우스를 멈추면 북마크바가 펼쳐져요.", "Rest the pointer on the address bar in Chrome or a Chrome-based browser to show the bookmarks bar.")
+        case .scroll: return L("마우스 휠 한 칸이 끊기지 않고 부드럽게 미끄러져요. 트랙패드는 그대로예요.", "Each mouse wheel step glides smoothly. The trackpad is unchanged.")
+        case .awake: return L("정한 시간 동안 Mac과 화면이 잠들지 않아요.", "Keeps the Mac and display awake for the time you choose.")
         case .menuBar: return L("메뉴 막대에 보일 아이콘이나 날씨를 정해요.", "The icon or weather shown in the menu bar.")
         case .general: return L("시작, 작업 시간, 언어를 정해요.", "Startup, work time and language.")
         case .about: return L("버전과 업데이트, 권한, 사용법과 진단 파일.", "Version, updates, permissions, help and diagnostics.")
@@ -31,6 +35,8 @@ extension SettingsPane {
         case .reveal: return "sidebar.left"
         case .pages: return "doc.text.magnifyingglass"
         case .chrome: return "bookmark"
+        case .scroll: return "computermouse"
+        case .awake: return "cup.and.saucer"
         case .menuBar: return "menubar.rectangle"
         case .general: return "gearshape"
         case .about: return "info.circle"
@@ -41,6 +47,8 @@ extension SettingsPane {
         case .reveal: return LH.accent
         case .pages: return Color(red: 1.0, green: 0.58, blue: 0.0)
         case .chrome: return Color(red: 0.96, green: 0.26, blue: 0.3)
+        case .scroll: return Color(red: 0.2, green: 0.6, blue: 0.95)
+        case .awake: return Color(red: 0.98, green: 0.62, blue: 0.2)
         case .menuBar: return Color(red: 0.2, green: 0.72, blue: 0.5)
         case .general: return Color(white: 0.55)
         case .about: return Color(red: 0.45, green: 0.42, blue: 0.95)
@@ -525,6 +533,8 @@ struct SettingsView: View {
         case .reveal: revealPane
         case .pages: pagesPane
         case .chrome: chromePane
+        case .scroll: scrollPane
+        case .awake: awakePane
         case .menuBar: menuBarPane
         case .general: generalPane
         case .about: aboutPane
@@ -592,8 +602,8 @@ struct SettingsView: View {
         Group {
             SettingsCard {
                 SettingRow(title: L("마우스를 올리면 펼치기", "Show on hover"),
-                           note: L("평소엔 숨겨 두고, 탭이나 주소창 줄에 올리면 펼치고, 페이지로 내려가면 다시 접어요. 켤 때 항상 표시였으면 끌 때 되돌려요",
-                                   "Hidden until you hover over the tabs or address bar; hides again on the page. A pinned bar comes back when you turn this off"),
+                           note: L("평소엔 숨겨 두고, 주소창 줄에 올리면 펼치고, 페이지로 내려가면 다시 접어요. 켤 때 항상 표시였으면 끌 때 되돌려요",
+                                   "Hidden until you hover over the address bar; hides again on the page. A pinned bar comes back when you turn this off"),
                            warning: model.trusted ? nil : L("손쉬운 사용 권한이 필요해요", "Needs Accessibility permission"),
                            warningLink: (L("시스템 설정 열기…", "Open System Settings…"), model.actions.openAccessibility)) {
                     SettingSwitch(isOn: model.chromeBar, label: L("마우스를 올리면 펼치기", "Show on hover"), action: model.actions.toggleChromeBar)
@@ -602,9 +612,9 @@ struct SettingsView: View {
             }
             SettingsCard(title: L("기다리는 시간", "Delay")) {
                 SettingRow(title: L("펼치기 전", "Show"),
-                           note: [L("탭이나 주소창 줄에 닿자마자 펼쳐요", "Shows the moment the pointer reaches the tabs or address bar"),
-                                  L("마우스가 멈추거나 0.12초 머물면 펼쳐요", "Shows when the pointer slows down or stays 0.12 s"),
-                                  L("0.4초 머물면 펼쳐요", "Shows after 0.4 s")][model.chromeShow ?? 1]) {
+                           note: [L("주소창 줄에 닿자마자 펼쳐요", "Shows the moment the pointer reaches the address bar"),
+                                  L("주소창 줄에 0.3초 멈추면 펼쳐요", "Shows after the pointer rests on the address bar for 0.3 s"),
+                                  L("0.6초 멈추면 펼쳐요", "Shows after the pointer rests for 0.6 s")][model.chromeShow ?? 1]) {
                     SettingSegments(options: speeds, selection: model.chromeShow, label: L("펼치기 전", "Show"), action: model.actions.setChromeShow)
                 }
                 CardDivider()
@@ -616,6 +626,51 @@ struct SettingsView: View {
                 }
             }
             .dependsOn(model.chromeBar)
+        }
+    }
+
+    /// 부드러운 스크롤: 메뉴 패널의 '부드러운 스크롤' 칸과 같은 것을 정한다
+    private var scrollPane: some View {
+        Group {
+            SettingsCard(footnote: L("⌃를 누른 채 굴리면 확대처럼 한 칸씩 그대로 가요. ⇧를 누르면 가로로 가요.",
+                                     "Hold Control to scroll in plain steps, for zooming. Hold Shift to scroll sideways.")) {
+                SettingRow(title: L("부드러운 스크롤", "Smooth Scroll"),
+                           note: L("마우스 휠만 바뀌어요. 한 칸에 가는 거리는 그대로예요", "Only the mouse wheel changes. Each step goes the same distance as before"),
+                           warning: model.trusted ? nil : L("손쉬운 사용 권한이 필요해요", "Needs Accessibility permission"),
+                           warningLink: (L("시스템 설정 열기…", "Open System Settings…"), model.actions.openAccessibility)) {
+                    SettingSwitch(isOn: model.smoothScroll, label: L("부드러운 스크롤", "Smooth Scroll"), action: model.actions.toggleSmoothScroll)
+                        .disabled(!model.trusted)
+                }
+            }
+            SettingsCard {
+                SettingRow(title: L("부드러운 정도", "Glide"),
+                           note: [L("짧게 미끄러져요", "Short glide"),
+                                  L("한 칸이 0.3초쯤 미끄러져요", "Each step glides for about 0.3 s"),
+                                  L("길게 미끄러져요", "Long glide")][model.scrollFeel ?? 1]) {
+                    SettingSegments(options: [L("약하게", "Light"), L("보통", "Normal"), L("강하게", "Strong")],
+                                    selection: model.scrollFeel, label: L("부드러운 정도", "Glide"), action: model.actions.setScrollFeel)
+                }
+            }
+            .dependsOn(model.smoothScroll)
+        }
+    }
+
+    /// 잠자기 막기: 메뉴 패널의 '잠자기 막기' 칸과 같은 것을 정한다
+    private var awakePane: some View {
+        Group {
+            SettingsCard(footnote: L("배터리로 쓰다 10% 이하로 떨어지면 스스로 꺼져요. 뚜껑을 닫으면 평소처럼 잠들어요.",
+                                     "Turns itself off on battery at 10% or below. Closing the lid still puts the Mac to sleep.")) {
+                SettingRow(title: L("잠자기 막기", "Keep Awake"),
+                           note: model.keepAwake ? model.awakeNote : L("켜면 정한 시간 동안 Mac과 화면이 잠들지 않아요", "While on, the Mac and display stay awake")) {
+                    SettingSwitch(isOn: model.keepAwake, label: L("잠자기 막기", "Keep Awake"), action: model.actions.toggleKeepAwake)
+                }
+                CardDivider()
+                SettingRow(title: L("시간", "Duration"),
+                           note: L("켜 있는 동안 바꾸면 지금부터 다시 세요", "Changing it while on starts over from now")) {
+                    SettingSegments(options: KeepAwakeRules.choices.map(KeepAwakeRules.label),
+                                    selection: model.awakeMinutes, label: L("시간", "Duration"), action: model.actions.setAwakeMinutes)
+                }
+            }
         }
     }
 
@@ -716,8 +771,8 @@ struct SettingsView: View {
             }
             SettingsCard(title: L("권한", "Permissions")) {
                 SettingRow(title: L("손쉬운 사용", "Accessibility"),
-                           note: L("Figma의 접기와 펼치기 버튼, Chrome의 북마크바 메뉴를 대신 누르는 데만 써요",
-                                   "Used only to press Figma's minimize and expand buttons and Chrome's bookmarks bar menu")) {
+                           note: L("Figma의 접기와 펼치기 버튼, 브라우저의 북마크바 메뉴를 대신 누르고, 마우스 휠을 부드럽게 하는 데만 써요",
+                                   "Used only to press Figma's minimize and expand buttons and the browser's bookmarks bar menu, and to smooth the mouse wheel")) {
                     if model.trusted {
                         Label(L("켜져 있음", "On"), systemImage: "checkmark.circle.fill")
                             .font(.system(size: 12)).foregroundStyle(.secondary)

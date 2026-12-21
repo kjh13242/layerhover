@@ -16,6 +16,8 @@ lipo -create build/Layerhover-arm64 build/Layerhover-x86_64 -output "$APP/Conten
 cp Info.plist "$APP/Contents/Info.plist"
 # 메뉴 막대 아이콘 장면 (Figma에서 내려받은 marks-src/frames.svg 를 tools/marks-tool.swift bake 로 구운 것)
 cp -R Resources/Marks "$APP/Contents/Resources/Marks"
+# 언어별 Info.plist 문구 (위치 권한 설명). 앱이 한국어를 갖고 있다고 알려서 macOS가 그리는 저장 창, 단추 글자도 언어를 따른다
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
 swift tools/make-icon.swift build/AppIcon.iconset
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
