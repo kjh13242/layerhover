@@ -13,6 +13,13 @@
 //  - 보내는 것은 GitHub에 최신 릴리스를 묻는 요청뿐이다 (사용자 정보 없음).
 //    GitHub API는 같은 IP에서 시간당 60번까지라 회사처럼 여럿이 한 IP를 쓰면 막힐 수 있다:
 //    그러면 릴리스 페이지(github.com/…/releases/latest)가 넘겨 주는 주소에서 최신 버전을 읽는다.
+//
+// 두 갈래 (2026-12-21)
+//  - 사용 버전: 1.9.12 처럼 숫자 셋. GitHub 정식 릴리스와 Homebrew로 모아서 가끔 낸다. …/releases/latest 는
+//    프리릴리스를 돌려주지 않으므로 사용 버전은 테스트 버전을 절대 받지 않는다.
+//  - 테스트 버전: 1.9.12.1 처럼 숫자 넷 (다음 사용 버전 1.9.13 보다 항상 낮다). GitHub 프리릴리스로만 낸다.
+//    테스트 버전을 한 번 켜면 그 Mac은 테스트 갈래에 남아, 릴리스 목록에서 테스트와 사용 버전 중 가장 새것을 받는다.
+//    사용 버전을 직접 설치하면(업데이트가 바꿔 끼운 것이 아니면) 사용 갈래로 돌아간다.
 
 import AppKit
 import Security
@@ -29,8 +36,26 @@ final class Updater {
     static let latestURL = URL(string: env["LAYERHOVER_UPDATE_URL"] ?? "https://api.github.com/repos/kjh13242/layerhover/releases/latest")!
     static let webLatestURL: URL? = env["LAYERHOVER_UPDATE_WEB"].flatMap(URL.init(string:))
         ?? (env["LAYERHOVER_UPDATE_URL"] == nil ? URL(string: "https://github.com/kjh13242/layerhover/releases/latest") : nil)
+    /// 테스트 갈래가 묻는 릴리스 목록 (프리릴리스 포함, 새것부터)
+    static let listURL = URL(string: env["LAYERHOVER_UPDATE_LIST_URL"] ?? "https://api.github.com/repos/kjh13242/layerhover/releases?per_page=50")!
     static let assetName = "Layerhover.zip"
-    private static var testing: Bool { env["LAYERHOVER_UPDATE_URL"] != nil || env["LAYERHOVER_UPDATE_WEB"] != nil }
+    private static var testing: Bool { env["LAYERHOVER_UPDATE_URL"] != nil || env["LAYERHOVER_UPDATE_WEB"] != nil || env["LAYERHOVER_UPDATE_LIST_URL"] != nil }
+
+    static let testChannelKey = "updateTestChannel"
+    private static let lastRunKey = "updateLastRunVersion"
+    /// 이 Mac이 테스트 갈래인지 (테스트 버전을 켠 적이 있고, 그 뒤로 사용 버전을 직접 설치하지 않았다)
+    var onTestChannel: Bool { defaults.bool(forKey: Self.testChannelKey) || Self.isTestVersion(currentVersion) }
+
+    /// 숫자가 넷 이상이면 테스트 버전 (1.9.12.1)
+    static func isTestVersion(_ v: String) -> Bool { v.split(separator: ".").count >= 4 }
+
+    /// 켜질 때 갈래를 정한다. 테스트 버전이면 테스트 갈래, 버전이 바뀌었는데 업데이트가 바꿔 끼운 것이 아닌
+    /// 사용 버전이면(직접 설치) 사용 갈래, 그 밖에는(같은 버전으로 다시 켜짐, 테스트 갈래가 받은 사용 버전) 그대로.
+    static func testChannel(was: Bool, current: String, versionChanged: Bool, selfUpdated: Bool) -> Bool {
+        if isTestVersion(current) { return true }
+        if versionChanged && !selfUpdated { return false }
+        return was
+    }
 
     enum State: Equatable {
         case idle
@@ -68,6 +93,12 @@ final class Updater {
     func start() {
         guard timer == nil else { return }
         noteRelaunchResult()
+        let last = defaults.string(forKey: Self.lastRunKey)
+        let test = Self.testChannel(was: defaults.bool(forKey: Self.testChannelKey), current: currentVersion,
+                                    versionChanged: last != nil && last != currentVersion, selfUpdated: justUpdated != nil)
+        if test != defaults.bool(forKey: Self.testChannelKey) { log("update: \(test ? "test" : "release") channel") }
+        defaults.set(test, forKey: Self.testChannelKey)
+        defaults.set(currentVersion, forKey: Self.lastRunKey)
         DispatchQueue.global(qos: .utility).async { Self.removeLeftovers() }
         DispatchQueue.main.asyncAfter(deadline: .now() + (Self.testing ? 3 : 60)) { [weak self] in self?.check() }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
@@ -88,7 +119,7 @@ final class Updater {
         if case .installing = state { return }
         if state == .checking { return }
         state = .checking
-        fetchFromAPI { [weak self] api in
+        (onTestChannel ? fetchNewestFromList : fetchFromAPI) { [weak self] api in
             guard let self else { return }
             if let api { self.found(api.version, api.url); return }
             // API가 막혔으면(시간당 사용량 제한 등) 릴리스 페이지가 넘겨 주는 주소에서 버전을 읽는다
@@ -144,6 +175,32 @@ final class Updater {
             }
             DispatchQueue.main.async { done(result) }
         }.resume()
+    }
+
+    /// 테스트 갈래: 릴리스 목록(프리릴리스 포함)에서 zip이 있는 가장 새 버전. 목록을 못 읽으면 nil (그러면 사용 버전 최신을 본다)
+    private func fetchNewestFromList(_ done: @escaping ((version: String, url: URL?)?) -> Void) {
+        var req = URLRequest(url: Self.listURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("Layerhover", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            let list = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }
+            let result = list.flatMap(Self.newest(fromList:))
+            if result == nil { log("update: list check failed http=\((response as? HTTPURLResponse)?.statusCode ?? 0) err=\(error.map { ($0 as NSError).code } ?? 0)") }
+            DispatchQueue.main.async { done(result) }
+        }.resume()
+    }
+
+    /// 릴리스 목록에서 zip이 있는 가장 새 버전 (초안은 뺀다, 프리릴리스는 넣는다)
+    static func newest(fromList list: [[String: Any]]) -> (version: String, url: URL?)? {
+        var best: (version: String, url: URL?)?
+        for r in list where (r["draft"] as? Bool) != true {
+            guard let tag = r["tag_name"] as? String, let v = version(fromTag: tag) else { continue }
+            let assets = r["assets"] as? [[String: Any]] ?? []
+            guard let s = assets.first(where: { ($0["name"] as? String) == assetName })?["browser_download_url"] as? String,
+                  let url = URL(string: s) else { continue }
+            if best.map({ isNewer(v, than: $0.version) }) ?? true { best = (v, url) }
+        }
+        return best
     }
 
     /// 릴리스 페이지 주소로 최신 버전을 알아낸다 (API 사용량 제한을 받지 않는다):

@@ -74,6 +74,25 @@ func runSelfTests() -> Bool {
     }())
     check("업데이트 버전 비교", Updater.isNewer("1.6.1", than: "1.6.0") && Updater.isNewer("1.10", than: "1.9.9")
           && !Updater.isNewer("1.6.0", than: "1.6.0") && !Updater.isNewer("1.5.9", than: "1.6"))
+    check("테스트 버전: 숫자 넷, 그 사용 버전보다 새것이고 다음 사용 버전보다 낮다", Updater.isTestVersion("1.9.12.1") && !Updater.isTestVersion("1.9.12")
+          && Updater.isNewer("1.9.12.1", than: "1.9.12") && Updater.isNewer("1.9.13", than: "1.9.12.9") && Updater.version(fromTag: "v1.9.12.1") == "1.9.12.1")
+    check("갈래: 테스트 버전은 테스트, 직접 설치한 사용 버전은 사용, 업데이트가 받은 사용 버전과 다시 켜짐은 그대로",
+          Updater.testChannel(was: false, current: "1.9.12.1", versionChanged: true, selfUpdated: false)
+          && !Updater.testChannel(was: true, current: "1.9.13", versionChanged: true, selfUpdated: false)
+          && Updater.testChannel(was: true, current: "1.9.13", versionChanged: true, selfUpdated: true)
+          && Updater.testChannel(was: true, current: "1.9.13", versionChanged: false, selfUpdated: false)
+          && !Updater.testChannel(was: false, current: "1.9.13", versionChanged: true, selfUpdated: true))
+    let rel = { (tag: String, pre: Bool, zip: Bool, body: String) -> [String: Any] in
+        ["tag_name": tag, "prerelease": pre, "draft": false, "body": body,
+         "assets": zip ? [["name": "Layerhover.zip", "browser_download_url": "https://example.com/\(tag)/Layerhover.zip"]] : []] }
+    let feed = [rel("v1.9.12.2", true, false, "- b2"), rel("v1.9.12.1", true, true, "- b1"), rel("v1.9.12", false, true, "- c"),
+                rel("v1.9.11", false, true, "- b"), rel("v1.9.10", false, true, "- a")]
+    check("테스트 갈래: 목록에서 zip이 있는 가장 새 버전 (프리릴리스 포함)", Updater.newest(fromList: feed)?.version == "1.9.12.1"
+          && Updater.newest(fromList: [rel("v1.9.12.3", false, false, "")]) == nil)
+    check("새로워진 점: 건너뛴 사용 버전 노트를 새것부터 모으고 테스트 버전은 뺀다",
+          WhatsNew.collect(fromList: feed, after: "1.9.10", upTo: "1.9.12") == "- c\n- b"
+          && WhatsNew.collect(fromList: feed, after: "1.9.11", upTo: "1.9.12") == "- c"
+          && WhatsNew.collect(fromList: feed, after: "1.9.12", upTo: "1.9.12") == "")
     check("업데이트: 태그에서 버전 읽기", Updater.version(fromTag: "v1.9.0") == "1.9.0" && Updater.version(fromTag: "1.10") == "1.10"
           && Updater.version(fromTag: "latest") == nil && Updater.version(fromTag: "v") == nil && Updater.version(fromTag: "v1.9-beta") == nil)
     check("업데이트: 릴리스 페이지 주소 → 버전과 zip 주소", {

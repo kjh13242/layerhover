@@ -1,6 +1,8 @@
 // 새로워진 점: 새 버전으로 바뀐 뒤 처음 켜질 때 그 버전의 릴리스 노트를 한 번 띄운다.
 // 저절로 업데이트했든, Homebrew나 zip으로 바꿨든 같다 (마지막으로 본 버전을 적어 두고 비교한다).
 // 처음 설치한 경우에는 환영 창이 대신 뜨므로 띄우지 않는다.
+// 여러 버전을 건너뛰었으면 마지막으로 본 버전 뒤의 사용 버전 노트를 모두 모아 보여 준다 (새것부터).
+// 테스트 갈래(Updater.onTestChannel)에서는 띄우지 않는다: 만드는 사람이 쓰는 버전이다.
 // 노트는 GitHub 릴리스 본문에서 읽는다: "- " 로 시작하는 줄이 한 항목이고, 한글이 있는 줄은 한국어, 없는 줄은 영어다.
 // Figma를 쓰는 중에 앞을 빼앗지 않게, 창은 앞으로 띄우기만 하고 키보드 포커스는 가져오지 않는다.
 
@@ -32,6 +34,35 @@ enum WhatsNew {
             let body = bodyFromResponse(status: (response as? HTTPURLResponse)?.statusCode, data: data)
             DispatchQueue.main.async { done(body) }
         }.resume()
+    }
+
+    /// 마지막으로 본 버전 뒤부터 지금 버전까지 사용 버전 릴리스들의 본문을 모은다.
+    /// 못 읽으면 nil (다음에 다시 묻는다). 해당 릴리스가 없으면 빈 문자열.
+    static func fetchNotes(after seen: String, upTo current: String, _ done: @escaping (String?) -> Void) {
+        var req = URLRequest(url: Updater.listURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("Layerhover", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            var body: String?
+            if (response as? HTTPURLResponse)?.statusCode == 200,
+               let list = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }) {
+                body = collect(fromList: list, after: seen, upTo: current)
+            }
+            if body == nil { fetchBody(version: current, done); return }   // 목록이 막히면 이 버전 노트만
+            DispatchQueue.main.async { done(body) }
+        }.resume()
+    }
+
+    /// 릴리스 목록에서 seen < 버전 <= current 인 사용 버전(초안, 프리릴리스 빼고)의 본문을 새것부터 이어 붙인다
+    static func collect(fromList list: [[String: Any]], after seen: String, upTo current: String) -> String {
+        list.compactMap { r -> (String, String)? in
+            guard (r["draft"] as? Bool) != true, (r["prerelease"] as? Bool) != true,
+                  let tag = r["tag_name"] as? String, let v = Updater.version(fromTag: tag), !Updater.isTestVersion(v),
+                  Updater.isNewer(v, than: seen), !Updater.isNewer(v, than: current) else { return nil }
+            return (v, r["body"] as? String ?? "")
+        }
+        .sorted { Updater.isNewer($0.0, than: $1.0) }
+        .map(\.1).joined(separator: "\n")
     }
 
     /// 릴리스 응답에서 본문. 받은 답이 확실할 때(200의 릴리스, 404)만 문자열이고, 그 밖에는 nil

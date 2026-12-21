@@ -3722,8 +3722,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let seen, !current.isEmpty, current.compare(seen, options: .numeric) == .orderedDescending else {
             defaults.set(current, forKey: WhatsNew.seenKey); return
         }
-        // 새 버전: 노트를 읽은 뒤에야 본 것으로 적는다 (오프라인이거나 GitHub 요청 한도에 걸리면 이 버전의 노트를 놓쳤다)
-        WhatsNew.fetchBody(version: current) { [weak self] body in
+        // 테스트 갈래는 띄우지 않는다 (만드는 사람이 쓰는 버전)
+        if Updater.shared.onTestChannel { defaults.set(current, forKey: WhatsNew.seenKey); return }
+        // 새 버전: 노트를 읽은 뒤에야 본 것으로 적는다 (오프라인이거나 GitHub 요청 한도에 걸리면 이 버전의 노트를 놓쳤다).
+        // 건너뛴 버전이 있으면 그 노트도 모은다.
+        WhatsNew.fetchNotes(after: seen, upTo: current) { [weak self] body in
             guard let self, let body else { return }
             self.defaults.set(current, forKey: WhatsNew.seenKey)
             let items = WhatsNew.items(fromBody: body, korean: isKorean)
