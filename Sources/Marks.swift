@@ -333,13 +333,34 @@ final class MarkPlayer {
 
     /// 무언가 켜져 있는 동안(잠자기 막기) 아이콘에 입히는 색: 패널에서 켜진 칸의 파랑 (#0D99FF)
     static let activeTint = NSColor(srgbRed: 0x0D / 255.0, green: 0x99 / 255.0, blue: 0xFF / 255.0, alpha: 1)
-    /// nil 이면 메뉴 막대 기본 색. 멈춘 그림은 버튼이, 움직이는 그림은 위에 얹은 뷰가 칠한다.
+    /// nil 이면 메뉴 막대 기본 색. 멈춘 그림은 색을 입힌 그림으로 바꾸고, 움직이는 그림은 위에 얹은 뷰가 칠한다.
+    /// 버튼의 contentTintColor 는 쓰지 않는다: 옆의 온도 글자까지 메뉴 막대의 자동 색에서 떼어 내, 어두운 메뉴 막대에서 검정으로 나왔다 (2026-12-29).
     var tint: NSColor? {
         didSet { guard tint != oldValue else { return }; applyTint() }
     }
     private func applyTint() {
-        button?.contentTintColor = tint
+        if let base { button?.image = MarkPlayer.painted(base, tint) }
         sprite?.color = tint ?? .labelColor
+    }
+    /// 버튼에 둔 멈춘 그림의 원본 (움직이는 동안은 nil: 버튼에는 빈 그림이 있다)
+    private var base: NSImage?
+    private func place(_ image: NSImage) {
+        base = image
+        button?.image = MarkPlayer.painted(image, tint)
+    }
+
+    /// 그림 모양대로 색을 칠한 사본. 템플릿이 아니라서 메뉴 막대가 다시 칠하지 않는다. 색이 없으면 원본 그대로.
+    static func painted(_ image: NSImage, _ color: NSColor?) -> NSImage {
+        guard let color else { return image }
+        let out = NSImage(size: image.size, flipped: false) { r in
+            image.draw(in: r)
+            color.set()
+            r.fill(using: .sourceAtop)
+            return true
+        }
+        out.isTemplate = false
+        out.accessibilityDescription = image.accessibilityDescription
+        return out
     }
 
     func update(_ inputs: MarkRules.Inputs) {
@@ -352,12 +373,13 @@ final class MarkPlayer {
         button.appearsDisabled = false
         switch next {
         case .fallback:
-            button.image = MarkLibrary.fallbackImage
+            place(MarkLibrary.fallbackImage)
         case .still(let id, let dimmed):
-            button.image = library.asset(id).still ?? MarkLibrary.fallbackImage
+            place(library.asset(id).still ?? MarkLibrary.fallbackImage)
             button.appearsDisabled = dimmed
         case .animate(let id):
-            guard let s = library.sprite(id) else { button.image = library.asset(id).still ?? MarkLibrary.fallbackImage; return }
+            guard let s = library.sprite(id) else { place(library.asset(id).still ?? MarkLibrary.fallbackImage); return }
+            base = nil
             button.image = MarkPlayer.blank
             let view = sprite ?? {
                 let v = MarkSpriteView(frame: NSRect(x: 0, y: 0, width: 18, height: 18))

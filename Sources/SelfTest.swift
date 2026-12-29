@@ -74,6 +74,25 @@ func runSelfTests() -> Bool {
     }())
     check("업데이트 버전 비교", Updater.isNewer("1.6.1", than: "1.6.0") && Updater.isNewer("1.10", than: "1.9.9")
           && !Updater.isNewer("1.6.0", than: "1.6.0") && !Updater.isNewer("1.5.9", than: "1.6"))
+    do {
+        let shape = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in NSColor.black.setFill(); NSRect(x: 4, y: 4, width: 10, height: 10).fill(); return true }
+        shape.isTemplate = true
+        let blue = MarkPlayer.painted(shape, MarkPlayer.activeTint)
+        let bits = blue.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
+        let mid = bits.flatMap { $0.colorAt(x: $0.pixelsWide / 2, y: $0.pixelsHigh / 2)?.usingColorSpace(.sRGB) }, corner = bits?.colorAt(x: 0, y: 0)
+        check("잠자기 막기 색: 그림 모양만 칠하고 바탕은 비워 둔다, 색이 없으면 원본 그대로",
+              !blue.isTemplate && (mid?.blueComponent ?? 0) > 0.9 && (mid?.redComponent ?? 1) < 0.3 && (corner?.alphaComponent ?? 1) < 0.01
+              && MarkPlayer.painted(shape, nil) === shape)
+        let b = NSStatusBarButton(frame: NSRect(x: 0, y: 0, width: 60, height: 24)), pl = MarkPlayer(library: .shared, button: b)
+        pl.tint = MarkPlayer.activeTint
+        pl.update(MarkRules.Inputs(selected: MarkLibrary.defaultID, selectedAsset: .complete, defaultAsset: .complete, reduceMotion: true))
+        let onStill = b.image
+        pl.tint = nil
+        let offStill = b.image
+        pl.tint = MarkPlayer.activeTint
+        check("잠자기 막기 색: 버튼 자체에는 색을 주지 않고 (온도 글자가 메뉴 막대 색을 따르게) 멈춘 그림만 켜고 끌 때 바꾼다",
+              b.contentTintColor == nil && onStill?.isTemplate == false && offStill?.isTemplate == true && b.image?.isTemplate == false)
+    }
     check("테스트 버전: 숫자 넷, 그 사용 버전보다 새것이고 다음 사용 버전보다 낮다", Updater.isTestVersion("1.9.12.1") && !Updater.isTestVersion("1.9.12")
           && Updater.isNewer("1.9.12.1", than: "1.9.12") && Updater.isNewer("1.9.13", than: "1.9.12.9") && Updater.version(fromTag: "v1.9.12.1") == "1.9.12.1")
     check("갈래: 테스트 버전은 테스트, 직접 설치한 사용 버전은 사용, 업데이트가 받은 사용 버전과 다시 켜짐은 그대로",
